@@ -1,9 +1,26 @@
 {
-  "name": "Pehredaar",
+  "name": "Pehredaar Cook",
   "short_name": "Pehredaar",
+  "description": "Pehredaar watches your pot on the stove and turns the gas down or off when it needs to.",
+  "id": "/",
   "start_url": "/",
+  "scope": "/",
   "display": "standalone",
-  "background_color": "#0E1F1B",
-  "theme_color": "#0E1F1B",
-  "icons": []
+  "orientation": "portrait",
+  "background_color": "#fff7ee",
+  "theme_color": "#1f1512",
+  "icons": [
+    {
+      "src": "/icons/icon-1024.png",
+      "sizes": "1024x1024",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/icon-1024.png",
+      "sizes": "1024x1024",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
 }
