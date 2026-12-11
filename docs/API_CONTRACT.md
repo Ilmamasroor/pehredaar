@@ -301,3 +301,21 @@ Only frames that triggered an alert are stored (Cloudinary or GridFS).
 | Device (`secrets.h`, never committed) | `WIFI_SSID`, `WIFI_PASS`, `MQTT_URL`, `MQTT_USER`, `MQTT_PASS`, `STOVE_ID` |
 
 The device uses its **own** HiveMQ login, allowed only on `pehredaar/stove-01/#`, because the Wokwi project is public. The backend uses a separate login.
+
+---
+
+## 11. Product hardware: Eye + Hand (Round 2, planned)
+
+| Unit | Where | Inside | Job |
+|---|---|---|---|
+| **Eye** | Under the kitchen chimney or on a wall bracket, angled at the burner | ESP32-CAM, INMP441 mic, MLX90614 IR temperature | Watches the pan, hears whistles, senses heat |
+| **Hand** | Clamped beside the gas knob | ESP32 + servo | Turns the gas down or off, never on |
+| **Phone** | Cook's pocket | Pehredaar app | Mode, alerts, feedback |
+
+In Round 1 a phone on a stand at the chimney position plays the Eye, and Wokwi plays the Hand. Nothing below is built in Round 1:
+
+| Addition | Contract |
+|---|---|
+| Eye frames | `POST /api/stoves/:id/frames`, `multipart/form-data` field `frame` (JPEG). The Core API routes it to the stove's active session, same as PWA frames. Response `{stage, confidence, state}` |
+| Eye whistles | MQTT `pehredaar/{stoveId}/event`, device → cloud, payload `{type: "WHISTLE", count}` |
+| Eye temperature | Existing `telemetry` field `tempC` |
