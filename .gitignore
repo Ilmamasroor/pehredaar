@@ -1,0 +1,16 @@
+node_modules/
+dist/
+build/
+.env
+.env.local
+__pycache__/
+*.pyc
+.venv/
+venv/
+firmware/esp32/secrets.h
+firmware/esp32/build/
+.pio/
+.DS_Store
+.vscode/*
+!.vscode/extensions.json
+*.log

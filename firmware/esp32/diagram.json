@@ -1,0 +1,143 @@
+{
+  "version": 1,
+  "author": "Team Neural Knights",
+  "editor": "wokwi",
+  "parts": [
+    {
+      "type": "board-esp32-devkit-c-v4",
+      "id": "esp",
+      "top": 0,
+      "left": 0,
+      "attrs": {}
+    },
+    {
+      "type": "wokwi-servo",
+      "id": "knob",
+      "top": -40,
+      "left": 200,
+      "attrs": {}
+    },
+    {
+      "type": "wokwi-potentiometer",
+      "id": "dist",
+      "top": 150,
+      "left": 200,
+      "attrs": {}
+    },
+    {
+      "type": "wokwi-potentiometer",
+      "id": "temp",
+      "top": 150,
+      "left": 300,
+      "attrs": {}
+    },
+    {
+      "type": "wokwi-buzzer",
+      "id": "bz",
+      "top": -60,
+      "left": -120,
+      "attrs": {}
+    },
+    {
+      "type": "wokwi-led",
+      "id": "led",
+      "top": 60,
+      "left": -120,
+      "attrs": {
+        "color": "green"
+      }
+    }
+  ],
+  "connections": [
+    [
+      "esp:TX",
+      "$serialMonitor:RX",
+      "",
+      []
+    ],
+    [
+      "esp:RX",
+      "$serialMonitor:TX",
+      "",
+      []
+    ],
+    [
+      "knob:PWM",
+      "esp:18",
+      "orange",
+      []
+    ],
+    [
+      "knob:V+",
+      "esp:5V",
+      "red",
+      []
+    ],
+    [
+      "knob:GND",
+      "esp:GND.1",
+      "black",
+      []
+    ],
+    [
+      "dist:SIG",
+      "esp:34",
+      "green",
+      []
+    ],
+    [
+      "dist:VCC",
+      "esp:3V3",
+      "red",
+      []
+    ],
+    [
+      "dist:GND",
+      "esp:GND.1",
+      "black",
+      []
+    ],
+    [
+      "temp:SIG",
+      "esp:35",
+      "green",
+      []
+    ],
+    [
+      "temp:VCC",
+      "esp:3V3",
+      "red",
+      []
+    ],
+    [
+      "temp:GND",
+      "esp:GND.1",
+      "black",
+      []
+    ],
+    [
+      "bz:1",
+      "esp:25",
+      "purple",
+      []
+    ],
+    [
+      "bz:2",
+      "esp:GND.2",
+      "black",
+      []
+    ],
+    [
+      "led:A",
+      "esp:26",
+      "green",
+      []
+    ],
+    [
+      "led:C",
+      "esp:GND.2",
+      "black",
+      []
+    ]
+  ]
+}

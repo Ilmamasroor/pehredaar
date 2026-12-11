@@ -1,0 +1,303 @@
+# Pehredaar — API Contract
+
+Team Neural Knights · Rack It Up 2026 · v1.0 (11 Dec 2026)
+
+This file is the single contract between the PWA, Core API, Vision service and ESP32.
+It mirrors the team spec in Notion (Glossary + Architecture pages). **Change the spec first, then this file, then code.** Ilma approves any change to an enum, endpoint, topic or payload.
+
+---
+
+## 1. Services and ports
+
+| Service | Owner | Tech | Local | Deployed |
+|---|---|---|---|---|
+| Cook app (PWA) | Muneeba | React + Vite | `http://localhost:5173` | Vercel (URL at CP1) |
+| Core API | Mubashshira (API, DB, push) · Ilma (rules engine, MQTT) | Node.js + Express, Socket.IO, mqtt.js, Mongoose | `http://localhost:4000` | Render (URL at CP1) |
+| Vision service | Fatima | Python FastAPI | `http://localhost:8000` | Render (URL at CP1) |
+| Stove device | Ilma | ESP32, Arduino C++ (Wokwi in Round 1) | — | Wokwi project link |
+| MQTT broker | Mubashshira (setup) | HiveMQ Cloud Serverless, TLS port 8883 | — | HiveMQ |
+| Database | Mubashshira | MongoDB Atlas M0 | — | Atlas |
+
+Rules: the PWA talks **only** to the Core API. The device talks **only** to the MQTT broker. The Vision service is called **only** by the Core API.
+
+---
+
+## 2. Enums (copy word for word)
+
+| Enum | Values |
+|---|---|
+| `Mode` | `MILK`, `PRESSURE_COOKER`, `ONION`, `MASALA`, `SIMMER` |
+| `SessionState` | `WATCHING`, `ALERTED`, `ACTING`, `FAILED`, `DONE`, `STOPPED` |
+| `Stage` (MILK) | `CALM`, `STEAMING`, `RISING`, `NEAR_RIM` |
+| `Stage` (ONION) | `RAW`, `TRANSLUCENT`, `GOLDEN`, `BROWN`, `BURNT` |
+| `Stage` (MASALA) | `RAW`, `COOKING`, `OIL_SEPARATING` |
+| `Stage` (any mode) | `SMOKE`, `NO_PAN`, `UNKNOWN` |
+| `CommandAction` | `OFF`, `LOW`, `SET` |
+| `EventType` | `STAGE`, `ALERT`, `COMMAND`, `ACK`, `WHISTLE`, `TELEMETRY_SPIKE`, `FEEDBACK`, `STATE` |
+| `Verdict` | `CONFIRM`, `NOT_YET`, `WRONG` |
+| `EndReason` | `AUTO_OFF`, `COOK_CONFIRMED`, `COOK_STOPPED`, `DEVICE_FAILED` |
+| `ErrorCode` | `VALIDATION_ERROR`, `NOT_FOUND`, `VISION_TIMEOUT`, `DEVICE_OFFLINE`, `INTERNAL` |
+| `DeviceStatus` | `online`, `offline` (lowercase) |
+
+## 3. IDs, units, naming
+
+| Item | Rule |
+|---|---|
+| `stoveId` | Lowercase slug, e.g. `stove-01`. Same value is the Mongo `_id` and the MQTT topic segment |
+| `sessionId`, `alertId`, `eventId` | MongoDB ObjectId as string. `alertId` = `_id` of that ALERT event |
+| `commandId` | UUID v4, created by the Core API |
+| Distance | millimetres, integer (`distanceMm`, `rimMm`) |
+| Temperature | °C, one decimal (`tempC`, `maxTempC`) |
+| Knob | degrees 0–180, integer (`knobAngle`, `offAngle`, `lowAngle`) |
+| Confidence | 0.00–1.00 |
+| Time | Device: Unix epoch ms (`ts`). API/DB: ISO 8601 UTC. Screen: IST, 12-hour |
+| JSON fields | camelCase · enum values UPPER_SNAKE · env vars UPPER_SNAKE |
+
+---
+
+## 4. REST — PWA → Core API
+
+Base path `/api`. All bodies JSON unless stated.
+
+| Method | Path | Request | Response |
+|---|---|---|---|
+| POST | `/api/sessions` | `{stoveId, mode, targetWhistles?, timerMin?}` | `{sessionId, state}` |
+| POST | `/api/sessions/:id/frames` | `multipart/form-data`, field `frame` = JPEG, ≤ 640 px wide, quality 0.7 | `{stage, confidence, state}` |
+| POST | `/api/sessions/:id/events` | `{type: "WHISTLE", count}` | `{state}` |
+| POST | `/api/sessions/:id/feedback` | `{alertId, verdict}` | `{state}` |
+| POST | `/api/sessions/:id/stop` | — | `{state: "STOPPED"}` |
+| GET | `/api/sessions/:id` | — | session + recent events |
+| GET | `/api/sessions?stoveId=stove-01` | — | sessions, newest first |
+| GET | `/api/stoves/:id` | — | stove incl. calibration values |
+| GET | `/api/stoves/:id/status` | — | `{online, knobAngle, lastTelemetry}` |
+| POST | `/api/stoves/:id/nudge` | `{deltaDeg}` (−10 to 10), only when no session runs | `{knobAngle}` |
+| POST | `/api/stoves/:id/config` | `{offAngle?, lowAngle?, rimMm?, maxTempC?}` | saved stove (republished on MQTT `config`) |
+| POST | `/api/push/subscribe` | Web Push subscription object | `{ok: true}` |
+
+### Samples
+
+Start a milk session:
+
+```json
+POST /api/sessions
+{ "stoveId": "stove-01", "mode": "MILK" }
+
+201
+{ "sessionId": "6759a1c2f1e2a3b4c5d6e7f8", "state": "WATCHING" }
+```
+
+Start a pressure-cooker session:
+
+```json
+{ "stoveId": "stove-01", "mode": "PRESSURE_COOKER", "targetWhistles": 3 }
+```
+
+Frame result:
+
+```json
+200
+{ "stage": "RISING", "confidence": 0.78, "state": "WATCHING" }
+```
+
+Feedback:
+
+```json
+POST /api/sessions/6759a1c2f1e2a3b4c5d6e7f8/feedback
+{ "alertId": "6759a1d9f1e2a3b4c5d6e801", "verdict": "NOT_YET" }
+```
+
+### Frame schedule (PWA)
+
+| Mode | Send a frame every |
+|---|---|
+| MILK | 10 s; 2 s once stage is `RISING` |
+| ONION, MASALA | 10 s |
+| PRESSURE_COOKER, SIMMER | no frames (whistles are counted in the browser) |
+
+### Error format (every service)
+
+```json
+{ "error": { "code": "DEVICE_OFFLINE", "message": "Stove device is offline" } }
+```
+
+| Code | HTTP |
+|---|---|
+| `VALIDATION_ERROR` | 400 |
+| `NOT_FOUND` | 404 |
+| `DEVICE_OFFLINE` | 409 |
+| `VISION_TIMEOUT` | 504 |
+| `INTERNAL` | 500 |
+
+Success responses return the object directly, no wrapper.
+
+---
+
+## 5. Socket.IO — Core API → PWA
+
+The PWA joins room `sessionId` after starting a session.
+
+| Event | Payload |
+|---|---|
+| `state` | `{state, reason}` |
+| `alert` | `{alertId, level, stage, confidence, message, frameUrl}` — `level` = `RED` (gas turned off) or `AMBER` (call-back) |
+| `knob` | `{angle, ok}` |
+| `telemetry` | `{distanceMm, tempC}` |
+
+```json
+// event: alert
+{ "alertId": "6759a1d9f1e2a3b4c5d6e801", "level": "RED", "stage": "NEAR_RIM",
+  "confidence": 0.84, "message": "Milk was about to boil over. Gas turned off.",
+  "frameUrl": "https://.../alert-frame.jpg" }
+```
+
+---
+
+## 6. Vision service — Core API → FastAPI
+
+| Method | Path | Request | Response |
+|---|---|---|---|
+| POST | `/v1/classify` | `{mode, imageBase64, history}` | `{stage, confidence, notes}` |
+| GET | `/v1/health` | — | `{ok, model}` |
+
+- Header `Authorization: Bearer <SERVICE_TOKEN>`.
+- `imageBase64`: JPEG bytes, base64, no `data:` prefix.
+- `history`: the last 3 stages, oldest first.
+- Timeout: **8 s**. On timeout the Core API skips the frame and logs `VISION_TIMEOUT`.
+- If the model returns anything not in the mode's stage list, or invalid JSON, the service returns `UNKNOWN` with confidence `0`.
+- No audio endpoint: whistles are detected in the browser.
+
+```json
+POST /v1/classify
+{ "mode": "MILK", "imageBase64": "/9j/4AAQSkZJRg...", "history": ["CALM", "STEAMING", "RISING"] }
+
+200
+{ "stage": "NEAR_RIM", "confidence": 0.82, "notes": "foam 1 cm below rim" }
+```
+
+---
+
+## 7. MQTT — Core API ↔ ESP32
+
+Topic tree per stove: `pehredaar/{stoveId}/...`. QoS 1 for command and ack, QoS 0 for telemetry.
+
+| Topic | Direction | Payload | When |
+|---|---|---|---|
+| `pehredaar/{stoveId}/telemetry` | device → cloud | `{distanceMm, tempC, knobAngle, rssi, ts}` | every 1 s while a session runs |
+| `pehredaar/{stoveId}/command` | cloud → device | `{commandId, action, angle?, reason}` | on trigger |
+| `pehredaar/{stoveId}/ack` | device → cloud | `{commandId, ok, knobAngle, error?}` | after each command |
+| `pehredaar/{stoveId}/config` | cloud → device, retained | `{offAngle, lowAngle, rimMm, maxTempC, failsafe, calibration}` | on session start |
+| `pehredaar/{stoveId}/status` | device → cloud, retained + last will | `"online"` / `"offline"` | on connect; broker sends `offline` if the device drops |
+
+```json
+// telemetry
+{ "distanceMm": 42, "tempC": 96.5, "knobAngle": 90, "rssi": -61, "ts": 1765459200000 }
+
+// command
+{ "commandId": "0b7e6c2a-5d3f-4c1e-9a7b-2f8d1e4c6a90", "action": "OFF", "reason": "MILK_NEAR_RIM" }
+
+// ack
+{ "commandId": "0b7e6c2a-5d3f-4c1e-9a7b-2f8d1e4c6a90", "ok": true, "knobAngle": 0 }
+
+// config
+{ "offAngle": 0, "lowAngle": 45, "rimMm": 15, "maxTempC": 250, "failsafe": true, "calibration": false }
+```
+
+`rimMm` and `maxTempC` above are example values; tune them in testing.
+
+### Knob rules
+
+- **Default angles (Wokwi and first boot):** `offAngle` 0, `lowAngle` 45, start position 90 (flame on). Calibration on the real stove replaces them.
+- "Towards off" = the new angle is closer to `offAngle` than the current one.
+- The device **rejects** any command that turns the knob up or on (`ok: false`). Only exception: a calibration nudge while `calibration: true` and no session is running.
+
+### Device failsafe (works without Wi-Fi)
+
+If `distanceMm < rimMm` or `tempC > maxTempC`, the ESP32 turns the knob to `offAngle`, sounds the buzzer, and publishes an ack with `reason: "LOCAL_FAILSAFE"` once back online. On disconnect it retries with back-off; the failsafe keeps running.
+
+---
+
+## 8. Rules engine — inside the Core API
+
+One pure function in `apps/api/src/rules/engine.js`. No MQTT, database or Socket.IO inside it.
+
+```js
+evaluate(session, event) -> { newState, actions, reason }
+```
+
+**Inputs**
+
+| Input | Shape |
+|---|---|
+| `session` | `{sessionId, stoveId, mode, state, targetWhistles, whistleCount, timerMin, startedAt, recentStages: [{stage, confidence}], snoozedUntil: {STAGE: ms}, pendingCommand: {commandId, sentAt, retries} or null}` |
+| STAGE | `{type: "STAGE", stage, confidence}` |
+| WHISTLE | `{type: "WHISTLE", count}` |
+| TELEMETRY | `{type: "TELEMETRY", distanceMm, tempC, knobAngle}` |
+| ACK | `{type: "ACK", commandId, ok, knobAngle}` |
+| FEEDBACK | `{type: "FEEDBACK", alertId, verdict}` |
+| TICK | `{type: "TICK", now}` — Express sends one per active session every 1 s |
+| STOP | `{type: "STOP"}` |
+
+**Outputs (Express carries these out)**
+
+| Action | Shape | Express does |
+|---|---|---|
+| COMMAND | `{type: "COMMAND", action, angle?, reason}` | adds `commandId`, publishes to `command`, saves a COMMAND event |
+| ALERT | `{type: "ALERT", level, stage, message}` | saves an ALERT event, emits `alert`, sends web push |
+| SNOOZE | `{type: "SNOOZE", stage, untilMs}` | stores it on the session |
+
+Express saves `newState` and emits `state` whenever it changes.
+
+**Decision rules** (starting values, tune on clips)
+
+| Mode | Condition | Action | New state |
+|---|---|---|---|
+| MILK | `NEAR_RIM` ≥ 0.70, 2 frames in a row | OFF + RED alert | `ACTING` |
+| MILK (Round 2) | `distanceMm` ≤ `rimMm` | OFF | `ACTING` |
+| PRESSURE_COOKER | `whistleCount` = `targetWhistles` | OFF + RED alert | `ACTING` |
+| ONION | `GOLDEN` ≥ 0.65, 2 in a row | AMBER alert | `ALERTED` |
+| ONION | `BROWN` ≥ 0.65, 1 frame | AMBER alert | `ALERTED` |
+| MASALA | `OIL_SEPARATING` ≥ 0.65, 2 in a row | AMBER alert | `ALERTED` |
+| SIMMER | timer reaches `timerMin` | OFF | `ACTING` |
+| Any | `SMOKE` ≥ 0.60, 2 in a row, or `tempC` > `maxTempC` | OFF + RED alert | `ACTING` |
+| Any | `NO_PAN` 3 frames in a row | AMBER "Is the pot on the stove?" | `ALERTED` |
+| Any | no ack within 5 s after 2 retries | RED "Turn the gas off now" | `FAILED` |
+
+After `NOT_YET`: no repeat of that stage for 60 s. After `WRONG`: 120 s, and the frame is saved to `corrections`.
+
+### Session states
+
+| State | Entered when | Next |
+|---|---|---|
+| `WATCHING` | session starts | `ALERTED`, `ACTING`, `STOPPED` |
+| `ALERTED` | a call-back stage is detected | `WATCHING` on snooze; `DONE` on confirm |
+| `ACTING` | an auto-off trigger fires and a command is sent | `DONE` on ack; `FAILED` if no ack |
+| `FAILED` | no ack after retries | — (urgent alert) |
+| `DONE` | knob confirmed off, or cook ends | — |
+| `STOPPED` | cook cancels | — |
+
+---
+
+## 9. Database (MongoDB)
+
+| Collection | Fields |
+|---|---|
+| `users` | `_id, name, phone, pushSubscriptions[]` |
+| `stoves` | `_id (= stoveId), ownerId, name, offAngle, lowAngle, rimMm, maxTempC, online, lastSeenAt` |
+| `sessions` | `_id, stoveId, mode, state, targetWhistles, whistleCount, timerMin, startedAt, endedAt, endReason` — index `{stoveId, startedAt}` |
+| `events` | `_id, sessionId, ts, type (EventType), payload, frameUrl?` |
+| `corrections` | `_id, sessionId, alertId, predictedStage, verdict, frameUrl, ts` |
+
+Only frames that triggered an alert are stored (Cloudinary or GridFS).
+
+---
+
+## 10. Environment variables
+
+| Service | Variables |
+|---|---|
+| PWA | `VITE_API_URL`, `VITE_VAPID_PUBLIC_KEY` |
+| Core API | `MONGO_URI`, `MQTT_URL`, `MQTT_USER`, `MQTT_PASS`, `VISION_URL`, `VISION_TOKEN`, `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `CORS_ORIGIN` |
+| Vision service | `MODEL_API_KEY`, `MODEL_NAME`, `SERVICE_TOKEN` |
+| Device (`secrets.h`, never committed) | `WIFI_SSID`, `WIFI_PASS`, `MQTT_URL`, `MQTT_USER`, `MQTT_PASS`, `STOVE_ID` |
+
+The device uses its **own** HiveMQ login, allowed only on `pehredaar/stove-01/#`, because the Wokwi project is public. The backend uses a separate login.

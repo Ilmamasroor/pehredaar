@@ -1,0 +1,9 @@
+{
+  "name": "Pehredaar",
+  "short_name": "Pehredaar",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#0E1F1B",
+  "theme_color": "#0E1F1B",
+  "icons": []
+}

@@ -1,0 +1,5 @@
+[wokwi]
+version = 1
+# TODO (Ilma): point these at the compiled build output
+firmware = "build/esp32.ino.bin"
+elf = "build/esp32.ino.elf"
