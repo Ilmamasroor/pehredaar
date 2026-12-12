@@ -2,16 +2,21 @@ import { Stove } from "../models/Stove.js";
 import { User } from "../models/User.js";
 
 export async function seed() {
-  await Stove.updateOne(
-    { stoveId: "stove-01" },
-    { $setOnInsert: { stoveId: "stove-01", name: "Kitchen stove" } },
-    { upsert: true }
-  );
-  await User.updateOne(
+  const user = await User.findOneAndUpdate(
     { name: "Demo User" },
     { $setOnInsert: { name: "Demo User", stoveId: "stove-01" } },
+    { upsert: true, new: true }
+  );
+
+  await Stove.updateOne(
+    { stoveId: "stove-01" },
+    {
+      $set: { ownerId: user._id, offAngle: 0, lowAngle: 45, maxTempC: 250 },
+      $setOnInsert: { stoveId: "stove-01", name: "Kitchen stove" },
+    },
     { upsert: true }
   );
+
   console.log(JSON.stringify({ msg: "seed ok" }));
 }
 
