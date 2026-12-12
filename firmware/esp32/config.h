@@ -1,5 +1,5 @@
 #pragma once
-#include "constants.h"
+#include "pehredaar_constants.h"
 
 // Default knob angles (Wokwi and first boot); calibration via MQTT config replaces them
 #define OFF_ANGLE 0

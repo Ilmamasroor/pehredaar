@@ -1,4 +1,5 @@
 // COPY of shared/constants/constants.h (Arduino cannot include files outside the sketch folder). Keep both in sync.
+// Not named constants.h: a Wokwi library ships its own constants.h, which would shadow this one.
 #pragma once
 
 #define MQTT_PREFIX "pehredaar"
