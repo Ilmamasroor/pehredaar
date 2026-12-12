@@ -16,15 +16,18 @@ const router = Router();
 
 const ACTIVE = ["WATCHING", "ALERTED", "ACTING"];
 
-// Get all stoves.
+// Canonical stove ID.
+const CANONICAL_STOVE_ID = "stove-01";
+
+// Get canonical stove only.
 router.get(
   "/",
   wrap(async (req, res) => {
-    const stoves = await Stove.find()
-      .sort({ createdAt: -1 })
-      .lean();
+    const stove = await Stove.findById(
+      CANONICAL_STOVE_ID
+    ).lean();
 
-    res.json(stoves);
+    res.json(stove ? [stove] : []);
   })
 );
 
@@ -142,7 +145,6 @@ router.post(
       throw new ApiError("NOT_FOUND", "Stove not found");
     }
 
-    // Republish the updated configuration to the device.
     publishConfig(stove);
 
     res.json(stove);
@@ -150,8 +152,6 @@ router.post(
 );
 
 // Safely validate a calibration nudge.
-// Actual device command is intentionally not sent until
-// calibration publishing and device-side handling are verified.
 router.post(
   "/:stoveId/nudge",
   wrap(async (req, res) => {
