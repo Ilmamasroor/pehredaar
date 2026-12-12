@@ -23,7 +23,6 @@ export default function AppBar({ title, subtitle, onBack, right }) {
         <span className="appbar__mark" aria-hidden="true">
           <img src="/icons/logo-192.png" alt="" width="44" height="44" />
         </span>
-
       )}
 
       <div className="appbar__titles">

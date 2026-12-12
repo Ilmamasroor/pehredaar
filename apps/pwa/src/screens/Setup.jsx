@@ -7,6 +7,7 @@ import CameraView from "../components/CameraView.jsx";
 import Stepper from "../components/Stepper.jsx";
 import * as api from "../api/rest-client.js";
 import { useCamera } from "../hooks/useCamera.js";
+import { enablePush } from "../hooks/usePush.js";
 import { useStoveStatus } from "../hooks/useStoveStatus.js";
 import { AUTO_OFF_MODES, FRAME_MODES, MODE } from "../shared/constants.js";
 import { MODE_LABEL } from "../shared/labels.js";
@@ -44,6 +45,9 @@ export default function Setup() {
   const handleStart = async () => {
     setStarting(true);
     setError(null);
+    // This tap is the only user gesture we get: ask for notifications here and
+    // register push. A refusal is fine - push never blocks cooking.
+    enablePush();
     try {
       const created = await api.createSession({
         stoveId,

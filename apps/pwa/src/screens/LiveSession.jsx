@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
+import AlertScreen from "../components/AlertScreen.jsx";
 import AppBar from "../components/AppBar.jsx";
 import Banner from "../components/Banner.jsx";
 import Button from "../components/Button.jsx";
@@ -16,10 +17,14 @@ import { useCamera } from "../hooks/useCamera.js";
 import { useSession } from "../hooks/useSession.js";
 import { useStoveStatus } from "../hooks/useStoveStatus.js";
 import { useWhistleDetector } from "../hooks/useWhistleDetector.js";
+import { playAlarm } from "../shared/alarm.js";
+import { FAILED_MESSAGE } from "../shared/alert-messages.js";
 import {
+  ALERT_LEVEL,
   ERROR_CODE,
   FRAME_MODES,
   MODE,
+  SESSION_STATE,
   STAGE,
   TERMINAL_STATES,
 } from "../shared/constants.js";
@@ -31,6 +36,9 @@ import {
   formatISTTime,
   formatTemperature,
 } from "../shared/format.js";
+
+/** RED outranks AMBER, so an equal or higher level replaces what is open. */
+const ALERT_RANK = { [ALERT_LEVEL.AMBER]: 1, [ALERT_LEVEL.RED]: 2 };
 
 export default function LiveSession() {
   const { id } = useParams();
@@ -55,6 +63,7 @@ export default function LiveSession() {
     clearActionError,
     applyState,
     registerWhistle,
+    sendFeedback,
     stop,
     reload,
   } = useSession(id);
@@ -62,6 +71,7 @@ export default function LiveSession() {
   const mode = session?.mode ?? null;
   const needsCamera = FRAME_MODES.includes(mode);
   const isCooker = mode === MODE.PRESSURE_COOKER;
+  const failed = state === SESSION_STATE.FAILED;
 
   const [now, setNow] = useState(() => Date.now());
   const [stage, setStage] = useState(null);
@@ -69,6 +79,8 @@ export default function LiveSession() {
   const [visionTimeouts, setVisionTimeouts] = useState(0);
   const [frameError, setFrameError] = useState(null);
   const [stopping, setStopping] = useState(false);
+  const [activeAlert, setActiveAlert] = useState(null);
+  const [busy, setBusy] = useState(null);
   const stageRef = useRef(null);
 
   const camera = useCamera({ enabled: needsCamera });
@@ -82,20 +94,34 @@ export default function LiveSession() {
     return () => clearInterval(timer);
   }, []);
 
-  // The server decides when the session is over; the PWA only follows.
-  // An alert that is already on screen wins: the cook answers it first.
+  // Alerts are a layer over this screen, never a screen of their own: the
+  // camera, the whistle detector and the socket must keep running while one is
+  // open. A newer alert never hides behind an open one; RED pre-empts AMBER at
+  // once, and an equal level replaces the alert already on screen.
   useEffect(() => {
-    if (alert?.alertId) return;
-    if (state && TERMINAL_STATES.includes(state)) {
-      navigate(`/session/${id}/summary`, { replace: true });
-    }
-  }, [state, alert, id, navigate]);
+    if (!alert?.alertId) return;
+    setActiveAlert((open) => {
+      if (!open) return alert;
+      if (open.alertId === alert.alertId) return open;
+      return (ALERT_RANK[alert.level] ?? 0) >= (ALERT_RANK[open.level] ?? 0)
+        ? alert
+        : open;
+    });
+  }, [alert]);
 
+  // The server decides when the session is over; the PWA only follows.
+  // FAILED is the exception: it stays on screen with its message and alarm.
   useEffect(() => {
-    if (alert?.alertId) {
-      navigate(`/session/${id}/alert/${alert.alertId}`, { state: { alert } });
-    }
-  }, [alert, id, navigate]);
+    if (!state || !TERMINAL_STATES.includes(state)) return;
+    if (state === SESSION_STATE.FAILED) return;
+    if (activeAlert) return; // the cook answers the open alert first
+    navigate(`/session/${id}/summary`, { replace: true });
+  }, [state, activeAlert, id, navigate]);
+
+  // FAILED is the one state that must make a sound.
+  useEffect(() => {
+    if (failed) playAlarm();
+  }, [failed]);
 
   // Camera loop: crop to the framing box, 640 px wide JPEG 0.7.
   // 10 s apart, 2 s while a MILK pot is RISING. No frames for pressure cooker or simmer.
@@ -162,6 +188,23 @@ export default function LiveSession() {
     setStopping(false);
   }, [stop]);
 
+  const handleVerdict = useCallback(
+    async (verdict) => {
+      if (!activeAlert?.alertId) return;
+      setBusy(verdict);
+      const result = await sendFeedback(activeAlert.alertId, verdict);
+      setBusy(null);
+      if (!result) return;
+
+      setActiveAlert(null);
+      const next = result.state ?? state;
+      if (next && TERMINAL_STATES.includes(next)) {
+        navigate(`/session/${id}/summary`, { replace: true });
+      }
+    },
+    [activeAlert, sendFeedback, state, id, navigate],
+  );
+
   const angle = knobAngle ?? statusKnobAngle;
   const duration = elapsedMs(session?.startedAt, null, now);
   const liveTelemetry = telemetry ?? lastTelemetry;
@@ -217,7 +260,6 @@ export default function LiveSession() {
           <StatusDot tone={connected ? "on" : "off"} label={connectionLabel} />
         }
       />
-
 
       {actionError ? (
         <Banner
@@ -334,6 +376,36 @@ export default function LiveSession() {
           {stopping ? "Stopping..." : "Stop cooking"}
         </Button>
       </div>
+
+      {failed ? (
+        <div className="alert-screen alert-screen--red" role="alert">
+          <div className="alert-screen__top">
+            <span className="alert-screen__level">Device failed</span>
+          </div>
+          <div className="alert-screen__body">
+            <h1 className="alert-screen__message">{FAILED_MESSAGE}</h1>
+          </div>
+          <div className="alert-screen__actions">
+            <button
+              type="button"
+              className="alert-btn alert-btn--primary"
+              onClick={() =>
+                navigate(`/session/${id}/summary`, { replace: true })
+              }
+            >
+              Understood
+            </button>
+          </div>
+        </div>
+      ) : activeAlert ? (
+        <AlertScreen
+          alert={activeAlert}
+          busy={busy}
+          onVerdict={handleVerdict}
+          actionError={actionError}
+          onDismissError={clearActionError}
+        />
+      ) : null}
     </div>
   );
 }

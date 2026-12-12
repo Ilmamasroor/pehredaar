@@ -13,8 +13,8 @@ export const API_URL = (import.meta.env.VITE_API_URL || "").replace(/\/+$/, "");
 
 /**
  * USE_MOCK: every screen runs on fake data while the Core API is unavailable.
- * Flip to false once the backend is live; a request that never reaches the
- * server still falls back to mock data, so no screen goes blank.
+ * Flip to false once the backend is live; from then on a failed request shows
+ * the server's error message instead of quietly serving mock data.
  */
 export const USE_MOCK = true;
 
@@ -53,15 +53,10 @@ async function request(path, { method = "GET", body, isJson = true } = {}) {
   return response.json().catch(() => null);
 }
 
-/** Real call when the flag is off, mock data otherwise (or on a network failure). */
+/** Real call when the flag is off, mock data otherwise. Never both. */
 async function call(realCall, mockCall) {
   if (USE_MOCK) return mockCall();
-  try {
-    return await realCall();
-  } catch (error) {
-    if (error instanceof ApiError && error.network) return mockCall();
-    throw error;
-  }
+  return realCall();
 }
 
 export function getStoveStatus(stoveId) {

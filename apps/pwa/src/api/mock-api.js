@@ -87,8 +87,9 @@ const ALERT_SCRIPT = {
     key: "MASALA_OIL_SEPARATING",
     frame: MOCK_FRAMES.MASALA,
   },
+  // The pressure cooker has no clock: it fires when the whistle count reaches
+  // targetWhistles (see postEvent).
   [MODE.PRESSURE_COOKER]: {
-    at: 20_000,
     level: "RED",
     stage: STAGE.ANY.UNKNOWN,
     key: "WHISTLE_TARGET",
@@ -195,6 +196,20 @@ function tick(runtime) {
   broadcast(runtime, "onTelemetry", store.lastTelemetry);
 }
 
+/** SIMMER has no alert: the timer running out is what turns the gas off. */
+function startSimmerTimer(runtime) {
+  const { session } = runtime;
+  if (typeof session.timerMin !== "number") return;
+
+  runtime.timers.push(
+    setTimeout(() => {
+      store.knobAngle = 0;
+      broadcast(runtime, "onKnob", { angle: 0, ok: true });
+      finish(runtime, SESSION_STATE.DONE, END_REASON.AUTO_OFF);
+    }, session.timerMin * 60_000),
+  );
+}
+
 function createRuntime(session) {
   store.knobAngle = 0;
   const runtime = {
@@ -206,10 +221,12 @@ function createRuntime(session) {
   };
   runtime.timers.push(setInterval(() => tick(runtime), 2000));
   const script = ALERT_SCRIPT[session.mode];
-  if (script)
+  // Pressure cooker alerts come from the whistle count, not from a timer.
+  if (script && typeof script.at === "number")
     runtime.timers.push(
       setTimeout(() => raiseAlert(runtime, script), script.at),
     );
+  if (session.mode === MODE.SIMMER) startSimmerTimer(runtime);
   return runtime;
 }
 
@@ -281,6 +298,18 @@ export async function postEvent(sessionId, body) {
   await wait(120);
   const session = findSession(sessionId);
   session.events.push({ ...body, at: new Date().toISOString() });
+  const runtime = store.live.get(sessionId);
+
+  // Pressure cooker: the whistle count is the trigger, exactly as the contract says.
+  if (
+    runtime &&
+    body.type === "WHISTLE" &&
+    session.mode === MODE.PRESSURE_COOKER &&
+    body.count === (session.targetWhistles ?? 1)
+  ) {
+    raiseAlert(runtime, ALERT_SCRIPT[MODE.PRESSURE_COOKER]);
+  }
+
   return { state: session.state };
 }
 

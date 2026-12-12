@@ -1,14 +1,15 @@
 import { useMemo, useState } from "react";
 import { useLocation, useNavigate, useParams } from "react-router-dom";
+import AlertScreen from "../components/AlertScreen.jsx";
 import Banner from "../components/Banner.jsx";
-import OfflineBanner from "../components/OfflineBanner.jsx";
 import Skeleton, { SkeletonCard } from "../components/Skeleton.jsx";
 import { useSession } from "../hooks/useSession.js";
-import { TERMINAL_STATES, VERDICT } from "../shared/constants.js";
-import { stageLabel } from "../shared/labels.js";
-import { formatConfidence } from "../shared/format.js";
-import { alertMessageForStage } from "../shared/alert-messages.js";
+import { TERMINAL_STATES } from "../shared/constants.js";
 
+/**
+ * Deep link to a single alert. The live session shows alerts as a layer on top
+ * of itself, so this screen is only reached by a URL.
+ */
 export default function Alert() {
   const { id, alertId } = useParams();
   const navigate = useNavigate();
@@ -34,9 +35,6 @@ export default function Alert() {
       ) ?? null
     );
   }, [location.state, session, alertId]);
-
-  const level = alert?.level === "AMBER" ? "amber" : "red";
-  const message = alert?.message || alertMessageForStage(alert?.stage);
 
   const handleVerdict = async (verdict) => {
     setBusy(verdict);
@@ -83,85 +81,12 @@ export default function Alert() {
   }
 
   return (
-    <div className={`alert-screen alert-screen--${level}`}>
-      <div className="alert-screen__top">
-        <span className="alert-screen__level">
-          {level === "red" ? "Auto-off" : "Call-back"}
-        </span>
-        {alert.stage ? (
-          <span className="alert-screen__stage">{stageLabel(alert.stage)}</span>
-        ) : null}
-      </div>
-
-      <OfflineBanner />
-
-      <div className="alert-screen__body">
-        <h1 className="alert-screen__message">{message}</h1>
-
-        {alert.frameUrl ? (
-          <figure className="alert-screen__figure">
-            <img
-              className="alert-screen__frame"
-              src={alert.frameUrl}
-              alt="The frame that triggered this alert"
-            />
-            <figcaption className="alert-screen__caption">
-              Confidence {formatConfidence(alert.confidence)}
-            </figcaption>
-          </figure>
-        ) : (
-          <p className="alert-screen__caption">
-            Confidence {formatConfidence(alert.confidence)}
-          </p>
-        )}
-      </div>
-
-      {actionError ? (
-        <div className="alert-screen__error">
-          <Banner
-            tone="error"
-            title="Feedback not sent"
-            action={
-              <button
-                type="button"
-                className="alert-link"
-                onClick={clearActionError}
-              >
-                Dismiss
-              </button>
-            }
-          >
-            {actionError}
-          </Banner>
-        </div>
-      ) : null}
-
-      <div className="alert-screen__actions">
-        <button
-          type="button"
-          className="alert-btn alert-btn--primary"
-          onClick={() => handleVerdict(VERDICT.CONFIRM)}
-          disabled={Boolean(busy)}
-        >
-          {busy === VERDICT.CONFIRM ? "Sending..." : "Got it"}
-        </button>
-        <button
-          type="button"
-          className="alert-btn"
-          onClick={() => handleVerdict(VERDICT.NOT_YET)}
-          disabled={Boolean(busy)}
-        >
-          {busy === VERDICT.NOT_YET ? "Sending..." : "Not yet"}
-        </button>
-        <button
-          type="button"
-          className="alert-btn"
-          onClick={() => handleVerdict(VERDICT.WRONG)}
-          disabled={Boolean(busy)}
-        >
-          {busy === VERDICT.WRONG ? "Sending..." : "Wrong"}
-        </button>
-      </div>
-    </div>
+    <AlertScreen
+      alert={alert}
+      busy={busy}
+      onVerdict={handleVerdict}
+      actionError={actionError}
+      onDismissError={clearActionError}
+    />
   );
 }

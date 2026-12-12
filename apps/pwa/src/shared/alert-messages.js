@@ -18,7 +18,7 @@ export const ALERT_TEXT = {
   WHISTLE_TARGET: {
     level: "RED",
     english: "{targetWhistles} whistles done. Gas turned off.",
-    hindi: "{n} सीटियाँ हो गईं। गैस बंद कर दी।",
+    hindi: "{targetWhistles} सीटियाँ हो गईं। गैस बंद कर दी।",
   },
   ONION_GOLDEN: {
     level: "AMBER",
