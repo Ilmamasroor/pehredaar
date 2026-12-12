@@ -37,7 +37,7 @@ Rules: the PWA talks **only** to the Core API. The device talks **only** to the 
 | `EventType` | `STAGE`, `ALERT`, `COMMAND`, `ACK`, `WHISTLE`, `TELEMETRY_SPIKE`, `FEEDBACK`, `STATE` |
 | `Verdict` | `CONFIRM`, `NOT_YET`, `WRONG` |
 | `EndReason` | `AUTO_OFF`, `COOK_CONFIRMED`, `COOK_STOPPED`, `DEVICE_FAILED` |
-| `ErrorCode` | `VALIDATION_ERROR`, `NOT_FOUND`, `VISION_TIMEOUT`, `DEVICE_OFFLINE`, `INTERNAL` |
+| `ErrorCode` | `VALIDATION_ERROR`, `UNAUTHORIZED`, `NOT_FOUND`, `VISION_TIMEOUT`, `DEVICE_OFFLINE`, `INTERNAL` |
 | `DeviceStatus` | `online`, `offline` (lowercase) |
 
 ## 3. IDs, units, naming
@@ -68,8 +68,11 @@ Base path `/api`. All bodies JSON unless stated.
 | POST | `/api/sessions/:id/feedback` | `{alertId, verdict}` | `{state}` |
 | POST | `/api/sessions/:id/stop` | — | `{state: "STOPPED"}` |
 | GET | `/api/sessions/:id` | — | session + recent events |
+| GET | `/api/sessions/:id/corrections` | — | the session's corrections ("not yet" / "wrong" taps), newest first |
 | GET | `/api/sessions?stoveId=stove-01` | — | sessions, newest first |
+| GET | `/api/stoves` | — | all stoves |
 | GET | `/api/stoves/:id` | — | stove incl. calibration values |
+| GET | `/health` | — | `{ok: true}`, no auth; used to wake the free Render service |
 | GET | `/api/stoves/:id/status` | — | `{online, knobAngle, lastTelemetry}` |
 | POST | `/api/stoves/:id/nudge` | `{deltaDeg}` (−10 to 10), only when no session runs | `{knobAngle}` |
 | POST | `/api/stoves/:id/config` | `{offAngle?, lowAngle?, rimMm?, maxTempC?}` | saved stove (republished on MQTT `config`) |
@@ -124,6 +127,7 @@ POST /api/sessions/6759a1c2f1e2a3b4c5d6e7f8/feedback
 | Code | HTTP |
 |---|---|
 | `VALIDATION_ERROR` | 400 |
+| `UNAUTHORIZED` | 401 |
 | `NOT_FOUND` | 404 |
 | `DEVICE_OFFLINE` | 409 |
 | `VISION_TIMEOUT` | 504 |
@@ -160,7 +164,8 @@ After starting a session the PWA sends `socket.emit("join", {sessionId})`, and t
 | POST | `/v1/classify` | `{mode, imageBase64, history}` | `{stage, confidence, notes}` |
 | GET | `/v1/health` | — | `{ok, model}` |
 
-- Header `Authorization: Bearer <SERVICE_TOKEN>`.
+- `/v1/classify` needs header `Authorization: Bearer <SERVICE_TOKEN>`; missing or wrong → 401 `UNAUTHORIZED`. `/v1/health` is public and returns `{ok, model}` with the model name.
+- The provider is set explicitly by env `MODEL_PROVIDER` (`gemini` or `groq`), never guessed from `MODEL_NAME`. To switch to the backup, change the env vars on Render; there is no automatic fallback.
 - `imageBase64`: JPEG bytes, base64, no `data:` prefix.
 - `history`: the last 3 stages, oldest first.
 - Timeout: **8 s**. On timeout the Core API skips the frame and logs `VISION_TIMEOUT`.
@@ -267,7 +272,7 @@ Express saves `newState` and emits `state` whenever it changes.
 | Mode | Condition | Action | New state |
 |---|---|---|---|
 | MILK | `NEAR_RIM` ≥ 0.70, 2 frames in a row | OFF + RED alert | `ACTING` |
-| MILK (Round 2) | `distanceMm` ≤ `rimMm` | OFF | `ACTING` |
+| MILK (Round 2) | `distanceMm` < `rimMm` (same as the device failsafe) | OFF | `ACTING` |
 | PRESSURE_COOKER | `whistleCount` = `targetWhistles` | OFF + RED alert | `ACTING` |
 | ONION | `GOLDEN` ≥ 0.65, 2 in a row | AMBER alert | `ALERTED` |
 | ONION | `BROWN` ≥ 0.65, 1 frame | AMBER alert | `ALERTED` |
@@ -315,7 +320,7 @@ Only frames that triggered an alert are stored (Cloudinary or GridFS).
 |---|---|
 | PWA | `VITE_API_URL`, `VITE_VAPID_PUBLIC_KEY` |
 | Core API | `MONGO_URI`, `MQTT_URL`, `MQTT_USER`, `MQTT_PASS`, `VISION_URL`, `VISION_TOKEN`, `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `CORS_ORIGIN`, `ACK_TIMEOUT_MS` (default 5000; 15000 for the Wokwi demo, whose messages arrive about every 5 s) |
-| Vision service | `MODEL_API_KEY`, `MODEL_NAME`, `SERVICE_TOKEN` |
+| Vision service | `MODEL_PROVIDER` (`gemini` or `groq`), `MODEL_API_KEY`, `MODEL_NAME`, `SERVICE_TOKEN`, `VISION_TIMEOUT_SECONDS` (default 6.5, under the Core API's 8 s) |
 | Device (`secrets.h`, never committed) | `WIFI_SSID`, `WIFI_PASS`, `MQTT_URL`, `MQTT_USER`, `MQTT_PASS`, `STOVE_ID` |
 
 **Broker values.** Backend `MQTT_URL` is a full URL: `mqtts://<cluster host>:8883`. Device `MQTT_URL` in `secrets.h` is the **host only** (no scheme, no port); `MQTT_PORT` is `8883`. The host and passwords are shared privately and never committed.

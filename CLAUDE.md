@@ -51,7 +51,7 @@ The Wokwi ESP32 connects to the private broker **EMQX Cloud Serverless** over TL
 - Defaults (`config.h`): `OFF_ANGLE 0`, `LOW_ANGLE 45`, `START_ANGLE 90`. Pins: servo 18, buzzer 25, LED 26, distance pot 34, temp pot 35.
 - **Local failsafe, always on, even offline:** if `distanceMm < rimMm` or `tempC > maxTempC` → knob to `offAngle`, buzzer on, then publish an ack with `reason: "LOCAL_FAILSAFE"` once back online.
 - On disconnect: retry with back-off; failsafe keeps running. Watchdog restarts the board if the loop hangs.
-- Arduino can't include files outside the sketch folder, so `firmware/esp32/constants.h` is a copy of `shared/constants/constants.h`; keep them in sync.
+- Arduino can't include files outside the sketch folder, so `firmware/esp32/pehredaar_constants.h` is a copy of `shared/constants/constants.h`; keep them in sync.
 - QoS: PubSubClient publishes at QoS 0; subscribe to `command` with QoS 1.
 
 ## Rules engine spec (from API_CONTRACT.md §8)

@@ -14,6 +14,8 @@ Keep this updated in every PR — the Rack It Up semi-final asks for a note on w
 - **docs:** API contract §5 and §8: Socket.IO `join` event; engine input gets `ackTimeoutMs` (env `ACK_TIMEOUT_MS`) and FEEDBACK `stage`; COMMAND retry carries the old `commandId`; order of work in Express; `endReason` `AUTO_OFF` for a local failsafe.
 - **docs:** API contract §2 and §8: `CommandReason` enum; engine session gets `now`, `maxTempC`, `rimMm` (Round 2 only); rejected command (`ok: false`, matching `commandId`) → RED alert, `FAILED`; `ALERTED` → `ACTING` allowed for auto-off rules.
 - **feat(api):** rules engine `evaluate()` with 36 unit tests (`npm test`).
+- **docs:** API contract: rim rule `distanceMm < rimMm` (same as the device); routes `GET /api/sessions/:id/corrections`, `GET /api/stoves`, `GET /health`; vision `UNAUTHORIZED` 401, public `/v1/health`, `MODEL_PROVIDER`, `VISION_TIMEOUT_SECONDS`.
+- **fix(fw):** `constants.h` renamed to `pehredaar_constants.h` (a Wokwi library ships its own `constants.h`).
 
 ### 11 Dec 2026
 
