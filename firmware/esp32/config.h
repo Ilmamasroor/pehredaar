@@ -6,6 +6,15 @@
 #define LOW_ANGLE 45
 #define START_ANGLE 90
 
+// Failsafe thresholds until MQTT config arrives (the contract's example values; tune in testing)
+#define RIM_MM 15
+#define MAX_TEMP_C 250.0f
+#define FAILSAFE_CLEAR_MS 2000  // readings must stay safe this long before the alarm stops
+
+#define SERVO_STEP_DEG 2
+#define SERVO_STEP_MS 20
+#define WDT_TIMEOUT_S 60        // longer than the slowest blocking MQTT/TLS connect
+
 // Pins (check against the exact board in Round 2)
 #define SERVO_PIN 18
 #define BUZZER_PIN 25
