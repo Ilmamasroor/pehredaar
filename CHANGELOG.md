@@ -12,6 +12,8 @@ Keep this updated in every PR — the Rack It Up semi-final asks for a note on w
 - **docs:** API contract §1 and §10 updated for the new broker, including the `MQTT_URL` format for backend and device.
 - **docs:** API contract §7 and §8: device publishes acks at QoS 0; local-failsafe ack is `{ok, knobAngle, reason: "LOCAL_FAILSAFE"}` with no `commandId`; repeated `commandId` re-sends the ack without moving; `config.failsafe` is ignored (failsafe always on). Rules engine sends a RED alert and ends the session on a failsafe ack.
 - **docs:** API contract §5 and §8: Socket.IO `join` event; engine input gets `ackTimeoutMs` (env `ACK_TIMEOUT_MS`) and FEEDBACK `stage`; COMMAND retry carries the old `commandId`; order of work in Express; `endReason` `AUTO_OFF` for a local failsafe.
+- **docs:** API contract §2 and §8: `CommandReason` enum; engine session gets `now`, `maxTempC`, `rimMm` (Round 2 only); rejected command (`ok: false`, matching `commandId`) → RED alert, `FAILED`; `ALERTED` → `ACTING` allowed for auto-off rules.
+- **feat(api):** rules engine `evaluate()` with 36 unit tests (`npm test`).
 
 ### 11 Dec 2026
 

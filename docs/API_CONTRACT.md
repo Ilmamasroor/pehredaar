@@ -33,6 +33,7 @@ Rules: the PWA talks **only** to the Core API. The device talks **only** to the 
 | `Stage` (MASALA) | `RAW`, `COOKING`, `OIL_SEPARATING` |
 | `Stage` (any mode) | `SMOKE`, `NO_PAN`, `UNKNOWN` |
 | `CommandAction` | `OFF`, `LOW`, `SET` |
+| `CommandReason` | `MILK_NEAR_RIM`, `MILK_RIM_DISTANCE`, `WHISTLE_TARGET`, `SIMMER_TIMER`, `SMOKE`, `MAX_TEMP`, `ACK_TIMEOUT` (retry), `CALIBRATION` (nudge) |
 | `EventType` | `STAGE`, `ALERT`, `COMMAND`, `ACK`, `WHISTLE`, `TELEMETRY_SPIKE`, `FEEDBACK`, `STATE` |
 | `Verdict` | `CONFIRM`, `NOT_YET`, `WRONG` |
 | `EndReason` | `AUTO_OFF`, `COOK_CONFIRMED`, `COOK_STOPPED`, `DEVICE_FAILED` |
@@ -236,7 +237,7 @@ evaluate(session, event) -> { newState, actions, reason }
 
 | Input | Shape |
 |---|---|
-| `session` | `{sessionId, stoveId, mode, state, targetWhistles, whistleCount, timerMin, startedAt, recentStages: [{stage, confidence}], snoozedUntil: {STAGE: ms}, pendingCommand: {commandId, sentAt, retries} or null, ackTimeoutMs}` — `ackTimeoutMs` comes from env `ACK_TIMEOUT_MS` (default 5000) |
+| `session` | `{sessionId, stoveId, mode, state, targetWhistles, whistleCount, timerMin, startedAt, recentStages: [{stage, confidence}], snoozedUntil: {STAGE: ms}, pendingCommand: {commandId, sentAt, retries} or null, ackTimeoutMs, now, maxTempC, rimMm?}` — Express sets these before every call: `now` = `Date.now()` (the engine uses `event.now` first, then `session.now`); `ackTimeoutMs` from env `ACK_TIMEOUT_MS` (default 5000); `maxTempC` from the stove (default 250); `rimMm` from the stove in Round 2 only, left unset in Round 1 because the device handles the rim locally |
 | STAGE | `{type: "STAGE", stage, confidence}` |
 | WHISTLE | `{type: "WHISTLE", count}` |
 | TELEMETRY | `{type: "TELEMETRY", distanceMm, tempC, knobAngle}` |
@@ -277,6 +278,7 @@ Express saves `newState` and emits `state` whenever it changes.
 | Any | on TICK, `now - pendingCommand.sentAt > ackTimeoutMs` and `retries < 2` | COMMAND retry with the same `commandId` | unchanged |
 | Any | same, with `retries` = 2 | RED "Turn the gas off now" | `FAILED` |
 | Any | ACK with `reason` `LOCAL_FAILSAFE` | RED "Pehredaar turned your gas off" | `DONE` |
+| Any | ACK with matching `commandId` and `ok: false` | RED "Turn the gas off now" | `FAILED` |
 
 After `NOT_YET`: no repeat of that stage for 60 s. After `WRONG`: 120 s, and the frame is saved to `corrections`.
 
@@ -285,9 +287,9 @@ After `NOT_YET`: no repeat of that stage for 60 s. After `WRONG`: 120 s, and the
 | State | Entered when | Next |
 |---|---|---|
 | `WATCHING` | session starts | `ALERTED`, `ACTING`, `STOPPED` |
-| `ALERTED` | a call-back stage is detected | `WATCHING` on snooze; `DONE` on confirm |
-| `ACTING` | an auto-off trigger fires and a command is sent | `DONE` on ack; `FAILED` if no ack |
-| `FAILED` | no ack after retries | — (urgent alert) |
+| `ALERTED` | a call-back stage is detected | `WATCHING` on snooze; `DONE` on confirm; `ACTING` if an auto-off rule fires (burn guard still works while an alert waits); further AMBER alerts are held back |
+| `ACTING` | an auto-off trigger fires and a command is sent | `DONE` on ack; `FAILED` if no ack, or the device rejects it; `STOPPED` if the cook stops |
+| `FAILED` | no ack after retries, or `ok: false` for the pending command | — (urgent alert; `endReason` `DEVICE_FAILED`) |
 | `DONE` | knob confirmed off, or cook ends | — |
 | `STOPPED` | cook cancels | — |
 
