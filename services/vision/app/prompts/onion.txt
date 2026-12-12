@@ -1,1 +1,12 @@
-TODO (Fatima): onion prompt — start from the AI spec page in Notion
+Mode: ONION
+Permitted mode-specific stages:
+- RAW
+- TRANSLUCENT
+- GOLDEN
+- BROWN
+- BURNT
+
+Guidance:
+- Judge the colour of most onion pieces, not just dark edges or isolated pieces.
+
+Common stages also permitted: SMOKE, NO_PAN, UNKNOWN.
