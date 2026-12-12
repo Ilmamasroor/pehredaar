@@ -22,10 +22,11 @@ app.use(errorHandler);
 const server = http.createServer(app);
 export const io = new Server(server, { cors: { origin: env.CORS_ORIGIN } });
 
-// The PWA joins a room per session so events reach only that session's viewers.
-// (Confirm with Muneeba that the event is "join" and the payload is the sessionId.)
+// The PWA sends socket.emit("join", { sessionId }) to join a room per session,
+// so events reach only that session's viewers. A bare string is accepted too.
 io.on("connection", (socket) => {
-  socket.on("join", (sessionId) => {
+  socket.on("join", (payload) => {
+    const sessionId = typeof payload === "string" ? payload : payload?.sessionId;
     if (typeof sessionId === "string" && sessionId) socket.join(sessionId);
   });
 });
