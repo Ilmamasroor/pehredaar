@@ -1,1 +1,10 @@
-TODO (Fatima): masala prompt — start from the AI spec page in Notion
+Mode: MASALA
+Permitted mode-specific stages:
+- RAW
+- COOKING
+- OIL_SEPARATING
+
+Guidance:
+- OIL_SEPARATING means a visible shiny ring of oil has appeared around the edges.
+
+Common stages also permitted: SMOKE, NO_PAN, UNKNOWN.
