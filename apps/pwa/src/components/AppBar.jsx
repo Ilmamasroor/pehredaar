@@ -21,18 +21,9 @@ export default function AppBar({ title, subtitle, onBack, right }) {
         </button>
       ) : (
         <span className="appbar__mark" aria-hidden="true">
-          <svg viewBox="0 0 24 24" width="22" height="22">
-            <path
-              d="M12 2.5 20 5.5v6c0 4.6-3.3 7.9-8 9.5-4.7-1.6-8-4.9-8-9.5v-6z"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.6"
-              strokeLinejoin="round"
-            />
-            <path d="M8.5 10.5h7v1.8a3.5 3.5 0 0 1-7 0z" fill="currentColor" />
-            <circle cx="12" cy="8.4" r="1" fill="currentColor" />
-          </svg>
+          <img src="/icons/logo-192.png" alt="" width="44" height="44" />
         </span>
+
       )}
 
       <div className="appbar__titles">
