@@ -26,20 +26,21 @@ Round 1 (now): working simulation — ESP32 simulated in **Wokwi**. Round 2 (if 
 
 You are helping **Ilma**: firmware, MQTT and the rules engine.
 
-## Current task: Wokwi ESP32 ↔ HiveMQ Cloud over TLS (checkpoint CP1, 10 PM)
+## Done: CP1 connection (12 Dec)
 
-Goal: prove the simulated ESP32 can connect to HiveMQ Cloud and exchange messages. This is the riskiest unknown in the project.
+The Wokwi ESP32 connects to the private broker **EMQX Cloud Serverless** over TLS on port 8883, with certificate checking on (`CA_BUNDLE` in `ca_cert.h`: ISRG Root X1, Amazon Root CA 1, DigiCert Global Root G2; EMQX uses DigiCert). It publishes retained `online` with a last-will `offline`, subscribes to `command` and `config` (QoS 1), and sends telemetry every 1 s. Payload checked against §7. PR #2, branch `feat/fw-mqtt-connect`.
 
-Steps:
-1. In `firmware/esp32/esp32.ino`, connect to Wi-Fi `Wokwi-GUEST` (no password).
-2. Connect to HiveMQ Cloud with `WiFiClientSecure` + `PubSubClient` on port **8883**, using the device login from `secrets.h`. For the hackathon, `setInsecure()` is acceptable; better is the ISRG Root X1 CA certificate (HiveMQ Cloud uses Let's Encrypt).
-3. On connect: publish retained `"online"` to `pehredaar/stove-01/status`, with a last-will of retained `"offline"` on the same topic.
-4. Subscribe to `pehredaar/stove-01/command` and `pehredaar/stove-01/config`.
-5. Every 1 s publish telemetry to `pehredaar/stove-01/telemetry`: `{distanceMm, tempC, knobAngle, rssi, ts}` (Round 1: distance and temperature come from the two potentiometers on GPIO 34 and 35; map them to plausible ranges).
-6. Print every connection step and incoming message to Serial so failures are easy to diagnose.
-7. **If TLS on 8883 fails in Wokwi**, try in this order and report what worked: HiveMQ WebSocket over TLS (port 8884) → a public test broker without TLS (e.g. `broker.hivemq.com:1883`) for the demo only, with a clearly marked comment that production uses TLS.
+- `secrets.h` (git-ignored) holds the Wokwi-GUEST Wi-Fi, the EMQX **host only** in `MQTT_URL`, `MQTT_PORT 8883`, and the **device** login `pehredaar-stove01`. Never the backend login: the Wokwi project is public.
+- `TLS_SKIP_CERT_CHECK` stays `0` in the repo.
+- Wokwi pauses when its tab is hidden; keep it on screen while testing. The sim also runs slower than real time (telemetry arrives about every 5 s by the wall clock).
 
-Increase the PubSubClient buffer (`client.setBufferSize(512)`) — the default 256 bytes is too small for some payloads.
+## Current task: firmware part 2 (servo, ack, failsafe, watchdog)
+
+1. On `command`: parse `{commandId, action, angle?, reason}` (ArduinoJson), apply the knob rule below, move the servo on GPIO 18 in small steps without blocking, then publish the ack to `pehredaar/stove-01/ack`.
+2. On `config` (retained): override the defaults.
+3. Local failsafe, watchdog and back-off as in the spec below.
+4. NTP: use three servers and re-request if not synced in 10 s, without blocking.
+5. Send `knobAngle` from the real servo position in telemetry, and only while a session runs if the contract says so.
 
 ## Firmware spec (from API_CONTRACT.md §7)
 

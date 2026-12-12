@@ -13,7 +13,7 @@ Four pieces of software and two small devices, joined by two contracts: **REST +
 | Vision service | Reads the cooking stage from a frame | Python FastAPI + Gemini (Groq backup) | Fatima |
 | Hand unit | Turns the knob, local failsafe | ESP32, Arduino C++, PubSubClient, ESP32Servo (Wokwi in Round 1) | Ilma |
 | Eye unit (Round 2) | Camera, microphone, heat sensor under the chimney | ESP32-CAM, INMP441, MLX90614 | Ilma |
-| MQTT broker | Delivers telemetry, commands, acks | HiveMQ Cloud (TLS) | Mubashshira |
+| MQTT broker | Delivers telemetry, commands, acks | EMQX Cloud Serverless (TLS) | Ilma |
 | Database | Users, stoves, sessions, events, corrections | MongoDB Atlas | Mubashshira |
 
 Rules: the PWA talks only to the Core API. Devices talk only to the MQTT broker. The Vision service is called only by the Core API.
@@ -68,7 +68,7 @@ Whistle, simmer and burn triggers follow the same path from step 3. Onion and ma
 | Core API | Render | 4000 |
 | Vision service | Render | 8000 |
 | Database | MongoDB Atlas M0 | — |
-| Broker | HiveMQ Cloud Serverless | 8883 (TLS) |
+| Broker | EMQX Cloud Serverless (spend limit 0) | 8883 (TLS) |
 | Hand | Wokwi (Round 1), ESP32 (Round 2) | — |
 
-The Wokwi project is public on the free plan, so the device uses its own HiveMQ login limited to `pehredaar/stove-01/#`.
+The Wokwi project is public on the free plan, so the device uses its own EMQX login limited to `pehredaar/stove-01/#`.

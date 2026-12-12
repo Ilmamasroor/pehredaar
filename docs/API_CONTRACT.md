@@ -15,7 +15,7 @@ It mirrors the team spec in Notion (Glossary + Architecture pages). **Change the
 | Core API | Mubashshira (API, DB, push) · Ilma (rules engine, MQTT) | Node.js + Express, Socket.IO, mqtt.js, Mongoose | `http://localhost:4000` | Render (URL at CP1) |
 | Vision service | Fatima | Python FastAPI | `http://localhost:8000` | Render (URL at CP1) |
 | Stove device | Ilma | ESP32, Arduino C++ (Wokwi in Round 1) | — | Wokwi project link |
-| MQTT broker | Mubashshira (setup) | HiveMQ Cloud Serverless, TLS port 8883 | — | HiveMQ |
+| MQTT broker | Ilma (setup) | EMQX Cloud Serverless (free quota, spend limit 0), TLS port 8883 only | — | EMQX Cloud, Asia-Pacific |
 | Database | Mubashshira | MongoDB Atlas M0 | — | Atlas |
 
 Rules: the PWA talks **only** to the Core API. The device talks **only** to the MQTT broker. The Vision service is called **only** by the Core API.
@@ -300,7 +300,11 @@ Only frames that triggered an alert are stored (Cloudinary or GridFS).
 | Vision service | `MODEL_API_KEY`, `MODEL_NAME`, `SERVICE_TOKEN` |
 | Device (`secrets.h`, never committed) | `WIFI_SSID`, `WIFI_PASS`, `MQTT_URL`, `MQTT_USER`, `MQTT_PASS`, `STOVE_ID` |
 
-The device uses its **own** HiveMQ login, allowed only on `pehredaar/stove-01/#`, because the Wokwi project is public. The backend uses a separate login.
+**Broker values.** Backend `MQTT_URL` is a full URL: `mqtts://<cluster host>:8883`. Device `MQTT_URL` in `secrets.h` is the **host only** (no scheme, no port); `MQTT_PORT` is `8883`. The host and passwords are shared privately and never committed.
+
+**TLS.** The broker's certificate chains to DigiCert Global Root G2, which is in the standard CA stores, so Node needs no extra file. The device trusts it through `CA_BUNDLE` in `firmware/esp32/ca_cert.h`.
+
+**Logins.** The device uses its **own** EMQX login (`pehredaar-stove01`), limited by an EMQX authorization rule to `pehredaar/stove-01/#`, because the Wokwi project is public. The backend uses a separate login (`pehredaar-backend`).
 
 ---
 
