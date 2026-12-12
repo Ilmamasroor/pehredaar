@@ -9,6 +9,37 @@ Team **Neural Knights**: Ilma Masroor (lead, firmware, rules engine) · Muneeba 
 
 > The single source of truth for every name, payload and topic is [`docs/API_CONTRACT.md`](docs/API_CONTRACT.md).
 
+| | |
+|---|---|
+| Live app | _added at submission_ |
+| Wokwi simulation | _added at submission_ |
+| Demo video | _added at submission_ |
+
+## How it works
+
+![Where Pehredaar goes in the kitchen](docs/hardware-layout.png)
+
+- **Eye** (under the chimney): camera, microphone and heat sensor watch the pan.
+- **Hand** (beside the knob): an ESP32 and a servo turn the gas down or off, never on.
+- **Phone** (in your pocket): pick a mode, get alerts, tap "Got it".
+
+In the Round 1 prototype a phone on a stand plays the Eye, and the Hand runs in the Wokwi ESP32 simulator.
+
+| Mode | What Pehredaar does |
+|---|---|
+| Milk / chai | Turns the gas off before it boils over |
+| Pressure cooker | Counts whistles, turns the gas off at your target |
+| Onions | Alerts you when they turn golden |
+| Masala | Alerts you when the oil separates |
+| Simmer | Turns the gas off when your timer ends |
+| Any mode | Turns the gas off on smoke or overheating; works even if Wi-Fi drops |
+
+## Architecture
+
+![System architecture](docs/architecture.png)
+
+More: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) · [docs/AI_SPEC.md](docs/AI_SPEC.md) · [CHANGELOG.md](CHANGELOG.md)
+
 ## Repository layout
 
 ```
