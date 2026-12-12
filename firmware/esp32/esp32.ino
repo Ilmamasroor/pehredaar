@@ -223,7 +223,7 @@ void setup() {
   Serial.println("[TLS]  WARNING: certificate check is OFF");
 #else
   net.setCACert(CA_BUNDLE);
-  Serial.println("[TLS]  Verifying the broker against ISRG Root X1 + Amazon Root CA 1");
+  Serial.println("[TLS]  Verifying the broker against ISRG Root X1 + Amazon Root CA 1 + DigiCert Global Root G2");
 #endif
 
   mqtt.setServer(brokerHost, MQTT_PORT);
