@@ -102,7 +102,7 @@ def load_labels(labels_path: Path) -> list[LabelRow]:
 def resolve_frame_path(frames_dir: Path, row: LabelRow) -> Path | None:
     """Locate the frame JPEG file for a labeled (clip, tSec) entry."""
     t_clean = f"{row.t_sec:g}"
-    t_int = str(int(row.t_sec)) if row.t_sec.is_integer() else None
+    t_int_val = int(row.t_sec) if row.t_sec.is_integer() else None
 
     candidates: list[Path] = [
         frames_dir / row.clip / f"{t_clean}.jpg",
@@ -110,11 +110,12 @@ def resolve_frame_path(frames_dir: Path, row: LabelRow) -> Path | None:
         frames_dir / f"{row.clip}_{t_clean}.jpg",
         frames_dir / f"{row.clip}_{t_clean}.jpeg",
     ]
-    if t_int is not None:
+    if t_int_val is not None:
         candidates.extend(
             [
-                frames_dir / row.clip / f"{t_int}s.jpg",
-                frames_dir / f"{row.clip}_{t_int}s.jpg",
+                frames_dir / row.clip / f"{t_int_val}s.jpg",
+                frames_dir / row.clip / f"{t_int_val:03d}s.jpg",
+                frames_dir / f"{row.clip}_{t_int_val}s.jpg",
             ]
         )
 

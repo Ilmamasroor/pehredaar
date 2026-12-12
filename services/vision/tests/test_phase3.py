@@ -14,6 +14,7 @@ from app.providers import ProviderCallError, ProviderTimeoutError
 from eval.eval import (
     EvalDataError,
     EvalRecord,
+    LabelRow,
     are_neighbouring_stages,
     compute_metrics,
     evaluate_rows,
@@ -39,10 +40,13 @@ class StubProvider:
         return json.dumps(item)
 
 
-def test_repo_labels_csv_is_valid_header_only() -> None:
+def test_repo_labels_csv_is_valid_and_nonempty(tmp_path: Path) -> None:
     rows = load_labels(VISION_DIR / "eval" / "labels.csv")
-    assert rows == []
-    assert eval_main(["--labels", str(VISION_DIR / "eval" / "labels.csv")]) == 0
+    assert rows
+
+    empty_csv = tmp_path / "empty.csv"
+    empty_csv.write_text("clip,tSec,mode,trueStage\n", encoding="utf-8")
+    assert eval_main(["--labels", str(empty_csv)]) == 0
 
 
 def test_load_labels_rejects_missing_columns_and_invalid_rows(tmp_path: Path) -> None:
@@ -69,6 +73,35 @@ def test_load_labels_rejects_missing_columns_and_invalid_rows(tmp_path: Path) ->
     bad_tsec.write_text("clip,tSec,mode,trueStage\nc1,-1,MILK,CALM\n", encoding="utf-8")
     with pytest.raises(EvalDataError, match="tSec must be >= 0"):
         load_labels(bad_tsec)
+
+
+def test_resolve_frame_path_supports_zero_padded_and_existing_formats(tmp_path: Path) -> None:
+    frames_dir = tmp_path / "frames"
+    clip_dir = frames_dir / "clipA"
+    clip_dir.mkdir(parents=True)
+
+    # Zero-padded filenames inside clip directory
+    for sec in (0, 2, 10, 120):
+        target = clip_dir / f"{sec:03d}s.jpg"
+        target.write_bytes(b"\xff\xd8\xff\xe0jpeg")
+        row = LabelRow(clip="clipA", t_sec=float(sec), mode="MILK", true_stage="CALM")
+        assert resolve_frame_path(frames_dir, row) == target
+
+    # Preserve all existing supported formats
+    cases = [
+        ("clipB", 4.0, frames_dir / "clipB" / "4.jpg"),
+        ("clipC", 4.0, frames_dir / "clipC" / "4.jpeg"),
+        ("clipD", 4.0, frames_dir / "clipD_4.jpg"),
+        ("clipE", 4.0, frames_dir / "clipE_4.jpeg"),
+        ("clipF", 4.0, frames_dir / "clipF" / "4s.jpg"),
+        ("clipG", 4.0, frames_dir / "clipG_4s.jpg"),
+        ("clipH", 2.5, frames_dir / "clipH" / "2.5.jpg"),
+    ]
+    for clip, t_sec, path in cases:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(b"\xff\xd8\xff\xe0jpeg")
+        row = LabelRow(clip=clip, t_sec=t_sec, mode="MILK", true_stage="CALM")
+        assert resolve_frame_path(frames_dir, row) == path
 
 
 def test_are_neighbouring_stages() -> None:
