@@ -11,4 +11,5 @@ export const env = {
   VAPID_PUBLIC_KEY: process.env.VAPID_PUBLIC_KEY,
   VAPID_PRIVATE_KEY: process.env.VAPID_PRIVATE_KEY,
   CORS_ORIGIN: process.env.CORS_ORIGIN || "*",
+  ACK_TIMEOUT_MS: Number(process.env.ACK_TIMEOUT_MS) || 5000,
 };

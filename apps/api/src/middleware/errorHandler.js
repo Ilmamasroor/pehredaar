@@ -1,16 +1,11 @@
-// Standard error body for every service: { error: { code, message } }
-const STATUS = { VALIDATION_ERROR: 400, NOT_FOUND: 404, DEVICE_OFFLINE: 409, VISION_TIMEOUT: 504, INTERNAL: 500 };
-
-export class ApiError extends Error {
-  constructor(code, message) {
-    super(message);
-    this.code = code;
-  }
+export function notFound(req, res) {
+  res.status(404).json({ error: { code: "NOT_FOUND", message: "Route not found" } });
 }
 
-// eslint-disable-next-line no-unused-vars
-export function errorHandler(err, _req, res, _next) {
-  const code = STATUS[err.code] ? err.code : "INTERNAL";
-  if (code === "INTERNAL") console.error(JSON.stringify({ msg: "internal error", error: err.message }));
-  res.status(STATUS[code]).json({ error: { code, message: code === "INTERNAL" ? "Something went wrong" : err.message } });
+export function errorHandler(err, req, res, next) {
+  if (err.type === "entity.parse.failed") {
+    return res.status(400).json({ error: { code: "BAD_JSON", message: "Invalid JSON body" } });
+  }
+  const status = err.status || 500;
+  res.status(status).json({ error: { code: err.code || "INTERNAL", message: err.message } });
 }
