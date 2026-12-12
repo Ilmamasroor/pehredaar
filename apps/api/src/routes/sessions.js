@@ -141,7 +141,22 @@ router.get(
   })
 );
 
-// Upload a cooking frame.
+// Get correction history for a session.
+router.get(
+  "/:id/corrections",
+  wrap(async (req, res) => {
+    const session = await load(req.params.id);
+
+    const corrections = await Correction.find({
+      sessionId: session._id,
+    })
+      .sort({ ts: -1 })
+      .limit(50)
+      .lean();
+
+    res.json(corrections);
+  })
+);
 router.post(
   "/:id/frames",
   upload.single("frame"),
