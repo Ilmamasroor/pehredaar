@@ -68,6 +68,20 @@ def test_parse_model_output_fallbacks_to_unknown_zero(raw: str) -> None:
     assert res.confidence == 0.0
 
 
+def test_parse_model_output_overflow_confidence_falls_back_to_unknown() -> None:
+    huge_int = int("9" * 400)
+    raw = json.dumps({"stage": "RISING", "confidence": huge_int, "notes": "overflow conf"})
+
+    # Guard the regression: the value must overflow float() rather than merely be inf.
+    with pytest.raises(OverflowError):
+        float(huge_int)
+
+    res = parse_model_output(raw, "MILK")
+
+    assert res.stage == "UNKNOWN"
+    assert res.confidence == 0.0
+
+
 @pytest.mark.anyio
 async def test_gemini_provider_with_mock_transport() -> None:
     captured: dict = {}
