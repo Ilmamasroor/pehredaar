@@ -163,7 +163,10 @@ router.get(
 
     res.json(
       sessions.map((session) =>
-        session.toObject({ flattenMaps: true })
+        ({
+          ...session.toObject({ flattenMaps: true }),
+          sessionId: String(session._id),
+        })
       )
     );
   })
