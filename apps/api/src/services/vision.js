@@ -73,7 +73,20 @@ export async function classify(mode, imageBuffer, history) {
 
     if (e instanceof ApiError) throw e;
 
-    console.error("Vision service request failed:", e.message);
+    console.error(
+      JSON.stringify({
+        level: "error",
+        msg: "Vision service request failed",
+        error: e.message,
+        cause: e.cause?.message,
+        code: e.cause?.code,
+        hostname: e.cause?.hostname,
+        errno: e.cause?.errno,
+        syscall: e.cause?.syscall,
+        address: e.cause?.address,
+        port: e.cause?.port,
+      })
+    );
 
     throw new ApiError(
       "VISION_ERROR",
