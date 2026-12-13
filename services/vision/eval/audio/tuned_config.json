@@ -1,0 +1,21 @@
+{
+  "sample_rate": 24000,
+  "fft_size": 2048,
+  "hop_size": 512,
+  "band_low_hz": 1500.0,
+  "band_high_hz": 7500.0,
+  "low_ref_min_hz": 100.0,
+  "low_ref_max_hz": 1500.0,
+  "baseline_window_sec": 8.0,
+  "baseline_percentile": 15.0,
+  "baseline_alpha": 0.08,
+  "trigger_snr_db": 18.0,
+  "release_snr_db": 9.0,
+  "abs_min_band_db": -35.0,
+  "min_high_to_low_db": 4.5,
+  "min_band_flatness": 0.06,
+  "min_active_ratio": 0.25,
+  "merge_gap_ms": 120.0,
+  "min_duration_ms": 480.0,
+  "cooldown_ms": 150.0
+}

@@ -80,12 +80,21 @@ def test_resolve_frame_path_supports_zero_padded_and_existing_formats(tmp_path: 
     clip_dir = frames_dir / "clipA"
     clip_dir.mkdir(parents=True)
 
-    # Zero-padded filenames inside clip directory
+    # Zero-padded filenames inside clip directory (prefixed and unprefixed)
     for sec in (0, 2, 10, 120):
         target = clip_dir / f"{sec:03d}s.jpg"
         target.write_bytes(b"\xff\xd8\xff\xe0jpeg")
         row = LabelRow(clip="clipA", t_sec=float(sec), mode="MILK", true_stage="CALM")
         assert resolve_frame_path(frames_dir, row) == target
+
+    prefixed_dir = frames_dir / "MILK_CLIP_01"
+    prefixed_dir.mkdir(parents=True)
+    prefixed_target = prefixed_dir / "MILK_CLIP_01_000s.jpg"
+    prefixed_target.write_bytes(b"\xff\xd8\xff\xe0jpeg")
+    assert resolve_frame_path(
+        frames_dir,
+        LabelRow(clip="MILK_CLIP_01", t_sec=0.0, mode="MILK", true_stage="CALM"),
+    ) == prefixed_target
 
     # Preserve all existing supported formats
     cases = [
@@ -257,3 +266,71 @@ def test_eval_main_sorts_chronologically_before_limit(
     assert "MILK:CALM" in out
     assert "MILK:STEAMING" in out
     assert "MILK:RISING" not in out
+
+
+def test_eval_main_retries_429_resizes_and_writes_json_out(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    labels_csv = tmp_path / "labels.csv"
+    labels_csv.write_text(
+        "clip,tSec,mode,trueStage\n"
+        "clip1,0,MILK,CALM\n"
+        "clip1,2,MILK,STEAMING\n",
+        encoding="utf-8",
+    )
+    frames_dir = tmp_path / "frames"
+    (frames_dir / "clip1").mkdir(parents=True)
+    for t in (0, 2):
+        (frames_dir / "clip1" / f"{t}.jpg").write_bytes(b"\xff\xd8\xff\xe0orig")
+
+    resized_calls: list[tuple[str, int]] = []
+
+    def fake_resize(path: Path, width: int) -> bytes:
+        resized_calls.append((path.name, width))
+        return b"\xff\xd8\xff\xe0resized"
+
+    stub = StubProvider(
+        [
+            ProviderCallError("gemini API returned HTTP 429"),
+            {"stage": "CALM", "confidence": 0.9, "notes": "calm"},
+            {"stage": "STEAMING", "confidence": 0.85, "notes": "steam"},
+        ]
+    )
+
+    async def no_sleep(_sec: float) -> None:
+        return None
+
+    monkeypatch.setattr("eval.eval._resize_jpeg_max_width", fake_resize)
+    monkeypatch.setattr("eval.eval.asyncio.sleep", no_sleep)
+    monkeypatch.setattr("eval.eval.build_provider", lambda _settings: stub)
+    monkeypatch.setenv("MODEL_API_KEY", "k")
+    monkeypatch.setenv("MODEL_NAME", "gemini-test")
+    monkeypatch.setenv("MODEL_PROVIDER", "gemini")
+
+    json_out = tmp_path / "out" / "report.json"
+    rc = eval_main(
+        [
+            "--labels",
+            str(labels_csv),
+            "--frames-dir",
+            str(frames_dir),
+            "--max-width",
+            "640",
+            "--delay",
+            "3.0",
+            "--max-retries",
+            "3",
+            "--json-out",
+            str(json_out),
+        ]
+    )
+    assert rc == 0
+    assert resized_calls == [("0.jpg", 640), ("2.jpg", 640)]
+    report = json.loads(json_out.read_text(encoding="utf-8"))
+    assert report["maxWidth"] == 640
+    assert report["delaySeconds"] == 3.0
+    assert report["maxRetries429"] == 3
+    assert report["totalRows"] == 2
+    assert report["metrics"]["correct"] == 2
+    assert report["apiErrors"] == []
+    assert len(report["records"]) == 2

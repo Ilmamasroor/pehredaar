@@ -1,0 +1,701 @@
+{
+  "config": {
+    "sample_rate": 24000,
+    "fft_size": 2048,
+    "hop_size": 512,
+    "band_low_hz": 1500.0,
+    "band_high_hz": 7500.0,
+    "low_ref_min_hz": 100.0,
+    "low_ref_max_hz": 1500.0,
+    "baseline_window_sec": 8.0,
+    "baseline_percentile": 15.0,
+    "baseline_alpha": 0.08,
+    "trigger_snr_db": 18.0,
+    "release_snr_db": 9.0,
+    "abs_min_band_db": -35.0,
+    "min_high_to_low_db": 4.5,
+    "min_band_flatness": 0.06,
+    "min_active_ratio": 0.25,
+    "merge_gap_ms": 120.0,
+    "min_duration_ms": 480.0,
+    "cooldown_ms": 150.0
+  },
+  "summary": {
+    "total_clips": 27,
+    "exact_matches": 24,
+    "exact_accuracy": 0.8889,
+    "total_false_positives": 0,
+    "total_missed_whistles": 3,
+    "total_abs_error": 3
+  },
+  "per_clip": [
+    {
+      "file": "positives/CLIP_01.mp3",
+      "source": "original",
+      "manifest_label": "WHISTLE",
+      "true_count": 9,
+      "predicted_count": 9,
+      "exact_match": true,
+      "false_positives": 0,
+      "missed_whistles": 0,
+      "duration_sec": 32.59,
+      "events": [
+        {
+          "start_sec": 1.408,
+          "end_sec": 3.563,
+          "duration_sec": 2.155,
+          "peak_band_db": 14.86,
+          "peak_snr_db": 58.43,
+          "mean_flatness": 0.2898
+        },
+        {
+          "start_sec": 4.523,
+          "end_sec": 5.739,
+          "duration_sec": 1.216,
+          "peak_band_db": 13.23,
+          "peak_snr_db": 49.01,
+          "mean_flatness": 0.3818
+        },
+        {
+          "start_sec": 7.168,
+          "end_sec": 8.149,
+          "duration_sec": 0.981,
+          "peak_band_db": 19.62,
+          "peak_snr_db": 52.99,
+          "mean_flatness": 0.2396
+        },
+        {
+          "start_sec": 10.176,
+          "end_sec": 12.715,
+          "duration_sec": 2.539,
+          "peak_band_db": 18.52,
+          "peak_snr_db": 49.3,
+          "mean_flatness": 0.1873
+        },
+        {
+          "start_sec": 13.312,
+          "end_sec": 14.251,
+          "duration_sec": 0.939,
+          "peak_band_db": 19.58,
+          "peak_snr_db": 47.1,
+          "mean_flatness": 0.242
+        },
+        {
+          "start_sec": 18.688,
+          "end_sec": 19.477,
+          "duration_sec": 0.789,
+          "peak_band_db": 13.93,
+          "peak_snr_db": 39.67,
+          "mean_flatness": 0.274
+        },
+        {
+          "start_sec": 20.651,
+          "end_sec": 21.525,
+          "duration_sec": 0.875,
+          "peak_band_db": 14.83,
+          "peak_snr_db": 41.29,
+          "mean_flatness": 0.272
+        },
+        {
+          "start_sec": 23.744,
+          "end_sec": 29.056,
+          "duration_sec": 5.312,
+          "peak_band_db": 13.25,
+          "peak_snr_db": 42.06,
+          "mean_flatness": 0.2651
+        },
+        {
+          "start_sec": 30.379,
+          "end_sec": 32.043,
+          "duration_sec": 1.664,
+          "peak_band_db": 7.22,
+          "peak_snr_db": 35.74,
+          "mean_flatness": 0.2349
+        }
+      ]
+    },
+    {
+      "file": "generated/WHISTLE_001.wav",
+      "source": "flow_generated",
+      "manifest_label": "WHISTLE",
+      "true_count": 4,
+      "predicted_count": 4,
+      "exact_match": true,
+      "false_positives": 0,
+      "missed_whistles": 0,
+      "duration_sec": 15.04,
+      "events": [
+        {
+          "start_sec": 2.069,
+          "end_sec": 3.584,
+          "duration_sec": 1.515,
+          "peak_band_db": 11.89,
+          "peak_snr_db": 33.25,
+          "mean_flatness": 0.3417
+        },
+        {
+          "start_sec": 5.589,
+          "end_sec": 6.571,
+          "duration_sec": 0.981,
+          "peak_band_db": 11.61,
+          "peak_snr_db": 31.82,
+          "mean_flatness": 0.3613
+        },
+        {
+          "start_sec": 8.576,
+          "end_sec": 10.987,
+          "duration_sec": 2.411,
+          "peak_band_db": 12.24,
+          "peak_snr_db": 31.52,
+          "mean_flatness": 0.3398
+        },
+        {
+          "start_sec": 13.227,
+          "end_sec": 14.016,
+          "duration_sec": 0.789,
+          "peak_band_db": 12.43,
+          "peak_snr_db": 30.9,
+          "mean_flatness": 0.3414
+        }
+      ]
+    },
+    {
+      "file": "generated/WHISTLE_001_SEGMENT_1.wav",
+      "source": "flow_generated_segment",
+      "manifest_label": "WHISTLE",
+      "true_count": 1,
+      "predicted_count": 1,
+      "exact_match": true,
+      "false_positives": 0,
+      "missed_whistles": 0,
+      "duration_sec": 5.0,
+      "events": [
+        {
+          "start_sec": 2.069,
+          "end_sec": 3.584,
+          "duration_sec": 1.515,
+          "peak_band_db": 11.89,
+          "peak_snr_db": 33.25,
+          "mean_flatness": 0.3417
+        }
+      ]
+    },
+    {
+      "file": "generated/WHISTLE_001_SEGMENT_2.wav",
+      "source": "flow_generated_segment",
+      "manifest_label": "WHISTLE",
+      "true_count": 2,
+      "predicted_count": 2,
+      "exact_match": true,
+      "false_positives": 0,
+      "missed_whistles": 0,
+      "duration_sec": 5.0,
+      "events": [
+        {
+          "start_sec": 0.619,
+          "end_sec": 1.536,
+          "duration_sec": 0.917,
+          "peak_band_db": 11.68,
+          "peak_snr_db": 27.48,
+          "mean_flatness": 0.36
+        },
+        {
+          "start_sec": 3.584,
+          "end_sec": 4.928,
+          "duration_sec": 1.344,
+          "peak_band_db": 12.2,
+          "peak_snr_db": 27.45,
+          "mean_flatness": 0.3488
+        }
+      ]
+    },
+    {
+      "file": "generated/WHISTLE_001_SEGMENT_3.wav",
+      "source": "flow_generated_segment",
+      "manifest_label": "WHISTLE",
+      "true_count": 2,
+      "predicted_count": 1,
+      "exact_match": false,
+      "false_positives": 0,
+      "missed_whistles": 1,
+      "duration_sec": 5.0,
+      "events": [
+        {
+          "start_sec": 3.221,
+          "end_sec": 4.011,
+          "duration_sec": 0.789,
+          "peak_band_db": 12.45,
+          "peak_snr_db": 32.33,
+          "mean_flatness": 0.3433
+        }
+      ]
+    },
+    {
+      "file": "generated/WHISTLE_002.wav",
+      "source": "flow_generated",
+      "manifest_label": "WHISTLE",
+      "true_count": 4,
+      "predicted_count": 3,
+      "exact_match": false,
+      "false_positives": 0,
+      "missed_whistles": 1,
+      "duration_sec": 15.04,
+      "events": [
+        {
+          "start_sec": 4.309,
+          "end_sec": 6.443,
+          "duration_sec": 2.133,
+          "peak_band_db": -8.11,
+          "peak_snr_db": 20.26,
+          "mean_flatness": 0.4163
+        },
+        {
+          "start_sec": 8.533,
+          "end_sec": 10.923,
+          "duration_sec": 2.389,
+          "peak_band_db": -10.42,
+          "peak_snr_db": 24.87,
+          "mean_flatness": 0.4034
+        },
+        {
+          "start_sec": 13.781,
+          "end_sec": 14.976,
+          "duration_sec": 1.195,
+          "peak_band_db": -12.81,
+          "peak_snr_db": 22.89,
+          "mean_flatness": 0.4027
+        }
+      ]
+    },
+    {
+      "file": "generated/NO_WHISTLE_001.wav",
+      "source": "flow_generated",
+      "manifest_label": "NO_WHISTLE",
+      "true_count": 0,
+      "predicted_count": 0,
+      "exact_match": true,
+      "false_positives": 0,
+      "missed_whistles": 0,
+      "duration_sec": 12.03,
+      "events": []
+    },
+    {
+      "file": "synthetic/PC_WHISTLE_SYN_001.wav",
+      "source": "synthetic",
+      "manifest_label": "WHISTLE",
+      "true_count": 2,
+      "predicted_count": 2,
+      "exact_match": true,
+      "false_positives": 0,
+      "missed_whistles": 0,
+      "duration_sec": 3.48,
+      "events": [
+        {
+          "start_sec": 0.363,
+          "end_sec": 1.301,
+          "duration_sec": 0.939,
+          "peak_band_db": 22.08,
+          "peak_snr_db": 42.75,
+          "mean_flatness": 0.5592
+        },
+        {
+          "start_sec": 1.92,
+          "end_sec": 2.859,
+          "duration_sec": 0.939,
+          "peak_band_db": 22.22,
+          "peak_snr_db": 36.39,
+          "mean_flatness": 0.5651
+        }
+      ]
+    },
+    {
+      "file": "synthetic/PC_WHISTLE_SYN_002.wav",
+      "source": "synthetic",
+      "manifest_label": "WHISTLE",
+      "true_count": 3,
+      "predicted_count": 3,
+      "exact_match": true,
+      "false_positives": 0,
+      "missed_whistles": 0,
+      "duration_sec": 4.52,
+      "events": [
+        {
+          "start_sec": 0.277,
+          "end_sec": 1.301,
+          "duration_sec": 1.024,
+          "peak_band_db": 21.85,
+          "peak_snr_db": 39.58,
+          "mean_flatness": 0.5589
+        },
+        {
+          "start_sec": 1.6,
+          "end_sec": 2.176,
+          "duration_sec": 0.576,
+          "peak_band_db": 21.73,
+          "peak_snr_db": 32.05,
+          "mean_flatness": 0.5707
+        },
+        {
+          "start_sec": 2.432,
+          "end_sec": 2.923,
+          "duration_sec": 0.491,
+          "peak_band_db": 21.5,
+          "peak_snr_db": 31.29,
+          "mean_flatness": 0.5581
+        }
+      ]
+    },
+    {
+      "file": "synthetic/PC_WHISTLE_SYN_003.wav",
+      "source": "synthetic",
+      "manifest_label": "WHISTLE",
+      "true_count": 3,
+      "predicted_count": 3,
+      "exact_match": true,
+      "false_positives": 0,
+      "missed_whistles": 0,
+      "duration_sec": 3.92,
+      "events": [
+        {
+          "start_sec": 0.256,
+          "end_sec": 0.981,
+          "duration_sec": 0.725,
+          "peak_band_db": 21.45,
+          "peak_snr_db": 49.03,
+          "mean_flatness": 0.5663
+        },
+        {
+          "start_sec": 1.536,
+          "end_sec": 2.389,
+          "duration_sec": 0.853,
+          "peak_band_db": 21.12,
+          "peak_snr_db": 42.5,
+          "mean_flatness": 0.5642
+        },
+        {
+          "start_sec": 2.944,
+          "end_sec": 3.627,
+          "duration_sec": 0.683,
+          "peak_band_db": 21.07,
+          "peak_snr_db": 41.65,
+          "mean_flatness": 0.5622
+        }
+      ]
+    },
+    {
+      "file": "synthetic/PC_WHISTLE_SYN_004.wav",
+      "source": "synthetic",
+      "manifest_label": "WHISTLE",
+      "true_count": 2,
+      "predicted_count": 2,
+      "exact_match": true,
+      "false_positives": 0,
+      "missed_whistles": 0,
+      "duration_sec": 5.09,
+      "events": [
+        {
+          "start_sec": 0.235,
+          "end_sec": 1.173,
+          "duration_sec": 0.939,
+          "peak_band_db": 18.44,
+          "peak_snr_db": 38.63,
+          "mean_flatness": 0.5644
+        },
+        {
+          "start_sec": 1.515,
+          "end_sec": 2.496,
+          "duration_sec": 0.981,
+          "peak_band_db": 18.46,
+          "peak_snr_db": 32.11,
+          "mean_flatness": 0.5703
+        }
+      ]
+    },
+    {
+      "file": "synthetic/PC_WHISTLE_SYN_008.wav",
+      "source": "synthetic",
+      "manifest_label": "WHISTLE",
+      "true_count": 1,
+      "predicted_count": 1,
+      "exact_match": true,
+      "false_positives": 0,
+      "missed_whistles": 0,
+      "duration_sec": 5.43,
+      "events": [
+        {
+          "start_sec": 0.619,
+          "end_sec": 2.347,
+          "duration_sec": 1.728,
+          "peak_band_db": 17.38,
+          "peak_snr_db": 35.64,
+          "mean_flatness": 0.5612
+        }
+      ]
+    },
+    {
+      "file": "synthetic/PC_WHISTLE_SYN_011.wav",
+      "source": "synthetic",
+      "manifest_label": "WHISTLE",
+      "true_count": 2,
+      "predicted_count": 2,
+      "exact_match": true,
+      "false_positives": 0,
+      "missed_whistles": 0,
+      "duration_sec": 4.53,
+      "events": [
+        {
+          "start_sec": 0.256,
+          "end_sec": 1.088,
+          "duration_sec": 0.832,
+          "peak_band_db": 21.53,
+          "peak_snr_db": 41.92,
+          "mean_flatness": 0.5596
+        },
+        {
+          "start_sec": 1.707,
+          "end_sec": 2.475,
+          "duration_sec": 0.768,
+          "peak_band_db": 21.65,
+          "peak_snr_db": 35.87,
+          "mean_flatness": 0.5496
+        }
+      ]
+    },
+    {
+      "file": "synthetic/PC_WHISTLE_SYN_013.wav",
+      "source": "synthetic",
+      "manifest_label": "WHISTLE",
+      "true_count": 3,
+      "predicted_count": 2,
+      "exact_match": false,
+      "false_positives": 0,
+      "missed_whistles": 1,
+      "duration_sec": 3.9,
+      "events": [
+        {
+          "start_sec": 0.277,
+          "end_sec": 0.789,
+          "duration_sec": 0.512,
+          "peak_band_db": 20.64,
+          "peak_snr_db": 41.96,
+          "mean_flatness": 0.5629
+        },
+        {
+          "start_sec": 1.365,
+          "end_sec": 1.941,
+          "duration_sec": 0.576,
+          "peak_band_db": 20.65,
+          "peak_snr_db": 37.65,
+          "mean_flatness": 0.5683
+        }
+      ]
+    },
+    {
+      "file": "synthetic/PC_WHISTLE_SYN_014.wav",
+      "source": "synthetic",
+      "manifest_label": "WHISTLE",
+      "true_count": 2,
+      "predicted_count": 2,
+      "exact_match": true,
+      "false_positives": 0,
+      "missed_whistles": 0,
+      "duration_sec": 4.21,
+      "events": [
+        {
+          "start_sec": 0.448,
+          "end_sec": 1.408,
+          "duration_sec": 0.96,
+          "peak_band_db": 17.42,
+          "peak_snr_db": 36.14,
+          "mean_flatness": 0.5651
+        },
+        {
+          "start_sec": 1.664,
+          "end_sec": 2.283,
+          "duration_sec": 0.619,
+          "peak_band_db": 17.31,
+          "peak_snr_db": 35.54,
+          "mean_flatness": 0.5614
+        }
+      ]
+    },
+    {
+      "file": "synthetic/PC_WHISTLE_SYN_021.wav",
+      "source": "synthetic",
+      "manifest_label": "WHISTLE",
+      "true_count": 1,
+      "predicted_count": 1,
+      "exact_match": true,
+      "false_positives": 0,
+      "missed_whistles": 0,
+      "duration_sec": 5.64,
+      "events": [
+        {
+          "start_sec": 0.341,
+          "end_sec": 1.536,
+          "duration_sec": 1.195,
+          "peak_band_db": 19.73,
+          "peak_snr_db": 46.42,
+          "mean_flatness": 0.5621
+        }
+      ]
+    },
+    {
+      "file": "synthetic/PC_WHISTLE_SYN_051.wav",
+      "source": "synthetic",
+      "manifest_label": "WHISTLE",
+      "true_count": 3,
+      "predicted_count": 3,
+      "exact_match": true,
+      "false_positives": 0,
+      "missed_whistles": 0,
+      "duration_sec": 3.08,
+      "events": [
+        {
+          "start_sec": 0.192,
+          "end_sec": 0.96,
+          "duration_sec": 0.768,
+          "peak_band_db": 19.29,
+          "peak_snr_db": 43.07,
+          "mean_flatness": 0.5589
+        },
+        {
+          "start_sec": 1.237,
+          "end_sec": 1.835,
+          "duration_sec": 0.597,
+          "peak_band_db": 19.33,
+          "peak_snr_db": 34.73,
+          "mean_flatness": 0.5578
+        },
+        {
+          "start_sec": 2.133,
+          "end_sec": 2.859,
+          "duration_sec": 0.725,
+          "peak_band_db": 19.72,
+          "peak_snr_db": 35.24,
+          "mean_flatness": 0.5574
+        }
+      ]
+    },
+    {
+      "file": "negatives/NO_WHISTLE_002.mp3",
+      "source": "downloaded",
+      "manifest_label": "NO_WHISTLE",
+      "true_count": 0,
+      "predicted_count": 0,
+      "exact_match": true,
+      "false_positives": 0,
+      "missed_whistles": 0,
+      "duration_sec": 17.8,
+      "events": []
+    },
+    {
+      "file": "negatives/NO_WHISTLE_003.mp3",
+      "source": "downloaded",
+      "manifest_label": "NO_WHISTLE",
+      "true_count": 0,
+      "predicted_count": 0,
+      "exact_match": true,
+      "false_positives": 0,
+      "missed_whistles": 0,
+      "duration_sec": 34.06,
+      "events": []
+    },
+    {
+      "file": "negatives/NO_WHISTLE_005.mp3",
+      "source": "downloaded",
+      "manifest_label": "NO_WHISTLE",
+      "true_count": 0,
+      "predicted_count": 0,
+      "exact_match": true,
+      "false_positives": 0,
+      "missed_whistles": 0,
+      "duration_sec": 60.02,
+      "events": []
+    },
+    {
+      "file": "negatives/NO_WHISTLE_007.mp3",
+      "source": "downloaded",
+      "manifest_label": "NO_WHISTLE",
+      "true_count": 0,
+      "predicted_count": 0,
+      "exact_match": true,
+      "false_positives": 0,
+      "missed_whistles": 0,
+      "duration_sec": 86.67,
+      "events": []
+    },
+    {
+      "file": "negatives/NO_WHISTLE_008.wav",
+      "source": "downloaded",
+      "manifest_label": "NO_WHISTLE",
+      "true_count": 0,
+      "predicted_count": 0,
+      "exact_match": true,
+      "false_positives": 0,
+      "missed_whistles": 0,
+      "duration_sec": 24.42,
+      "events": []
+    },
+    {
+      "file": "negatives/NO_WHISTLE_011.wav",
+      "source": "downloaded",
+      "manifest_label": "NO_WHISTLE",
+      "true_count": 0,
+      "predicted_count": 0,
+      "exact_match": true,
+      "false_positives": 0,
+      "missed_whistles": 0,
+      "duration_sec": 1.12,
+      "events": []
+    },
+    {
+      "file": "negatives/NO_WHISTLE_012.wav",
+      "source": "downloaded",
+      "manifest_label": "NO_WHISTLE",
+      "true_count": 0,
+      "predicted_count": 0,
+      "exact_match": true,
+      "false_positives": 0,
+      "missed_whistles": 0,
+      "duration_sec": 11.99,
+      "events": []
+    },
+    {
+      "file": "negatives/NO_WHISTLE_014.wav",
+      "source": "downloaded",
+      "manifest_label": "NO_WHISTLE",
+      "true_count": 0,
+      "predicted_count": 0,
+      "exact_match": true,
+      "false_positives": 0,
+      "missed_whistles": 0,
+      "duration_sec": 2.04,
+      "events": []
+    },
+    {
+      "file": "negatives/NO_WHISTLE_017.wav",
+      "source": "downloaded",
+      "manifest_label": "NO_WHISTLE",
+      "true_count": 0,
+      "predicted_count": 0,
+      "exact_match": true,
+      "false_positives": 0,
+      "missed_whistles": 0,
+      "duration_sec": 22.52,
+      "events": []
+    },
+    {
+      "file": "negatives/NO_WHISTLE_027.wav",
+      "source": "downloaded",
+      "manifest_label": "NO_WHISTLE",
+      "true_count": 0,
+      "predicted_count": 0,
+      "exact_match": true,
+      "false_positives": 0,
+      "missed_whistles": 0,
+      "duration_sec": 1.2,
+      "events": []
+    }
+  ]
+}

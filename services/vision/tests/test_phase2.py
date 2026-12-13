@@ -60,6 +60,7 @@ def test_parse_model_output_allows_fenced_json() -> None:
         json.dumps({"stage": "UNKNOWN_EXTRA", "confidence": 0.5, "notes": "bad"}),
         json.dumps({"stage": "RISING", "confidence": 1.5, "notes": "bad conf"}),
         json.dumps({"stage": "RISING", "confidence": True, "notes": "bool conf"}),
+        json.dumps({"stage": "RISING", "confidence": 1e309, "notes": "overflow conf"}),
     ],
 )
 def test_parse_model_output_fallbacks_to_unknown_zero(raw: str) -> None:
@@ -267,6 +268,8 @@ def test_health_endpoint_stays_open_and_reports_only_ok_and_model(
     monkeypatch.setenv("MODEL_PROVIDER", "gemini")
 
     monkeypatch.delenv("MODEL_NAME", raising=False)
+    monkeypatch.delenv("GEMINI_MODEL", raising=False)
+    monkeypatch.delenv("GROQ_MODEL", raising=False)
     resp = client.get("/v1/health")
     assert resp.status_code == 200
     assert resp.json() == {"ok": True, "model": None}

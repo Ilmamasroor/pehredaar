@@ -5,8 +5,10 @@ import asyncio
 import base64
 from collections import Counter, defaultdict
 import csv
-from dataclasses import dataclass, replace
+from dataclasses import asdict, dataclass, replace
+import json
 from pathlib import Path
+import subprocess
 import sys
 import time
 from typing import Any
@@ -113,8 +115,11 @@ def resolve_frame_path(frames_dir: Path, row: LabelRow) -> Path | None:
     if t_int_val is not None:
         candidates.extend(
             [
+                frames_dir / row.clip / f"{row.clip}_{t_int_val:03d}s.jpg",
+                frames_dir / row.clip / f"{row.clip}_{t_int_val}s.jpg",
                 frames_dir / row.clip / f"{t_int_val}s.jpg",
                 frames_dir / row.clip / f"{t_int_val:03d}s.jpg",
+                frames_dir / f"{row.clip}_{t_int_val:03d}s.jpg",
                 frames_dir / f"{row.clip}_{t_int_val}s.jpg",
             ]
         )
@@ -215,11 +220,44 @@ def compute_metrics(records: list[EvalRecord]) -> dict[str, Any]:
     }
 
 
+def _resize_jpeg_max_width(frame_path: Path, max_width: int) -> bytes:
+    """Resize JPEG bytes in memory to <= max_width px wide without modifying disk."""
+    import imageio_ffmpeg
+
+    ffmpeg_exe = imageio_ffmpeg.get_ffmpeg_exe()
+    cmd = [
+        ffmpeg_exe,
+        "-hide_banner",
+        "-loglevel",
+        "error",
+        "-i",
+        str(frame_path),
+        "-vf",
+        f"scale='min({max_width},iw)':-2",
+        "-frames:v",
+        "1",
+        "-f",
+        "image2pipe",
+        "-vcodec",
+        "mjpeg",
+        "-q:v",
+        "5",
+        "pipe:1",
+    ]
+    proc = subprocess.run(cmd, capture_output=True, check=True, timeout=15)
+    if not proc.stdout.startswith(b"\xff\xd8\xff"):
+        raise RuntimeError(f"ffmpeg did not produce valid JPEG bytes for {frame_path}")
+    return proc.stdout
+
+
 async def evaluate_rows(
     rows: list[LabelRow],
     frames_dir: Path,
     *,
     provider: VisionProvider,
+    max_width: int | None = None,
+    delay_seconds: float = 0.0,
+    max_retries: int = 0,
 ) -> tuple[list[EvalRecord], list[dict[str, Any]], list[dict[str, Any]]]:
     """Run classification across labeled rows (ordered by clip and tSec) with clip history."""
     ordered_rows = sorted(rows, key=lambda r: (r.clip, r.t_sec))
@@ -228,49 +266,68 @@ async def evaluate_rows(
     missing_frames: list[dict[str, Any]] = []
     api_errors: list[dict[str, Any]] = []
 
-    for row in ordered_rows:
+    for idx, row in enumerate(ordered_rows):
         frame_path = resolve_frame_path(frames_dir, row)
         if frame_path is None:
             missing_frames.append({"clip": row.clip, "tSec": row.t_sec, "mode": row.mode})
             continue
 
-        image_b64 = base64.b64encode(frame_path.read_bytes()).decode("ascii")
+        if idx > 0 and delay_seconds > 0:
+            await asyncio.sleep(delay_seconds)
+
+        raw_bytes = (
+            _resize_jpeg_max_width(frame_path, max_width)
+            if max_width is not None
+            else frame_path.read_bytes()
+        )
+        image_b64 = base64.b64encode(raw_bytes).decode("ascii")
         history = history_by_clip[row.clip][-3:]
         request = ClassifyRequest(mode=row.mode, imageBase64=image_b64, history=history)
 
-        started = time.perf_counter()
-        try:
-            result = await classify_frame(request, provider=provider)
-        except ProviderTimeoutError as exc:
-            elapsed_ms = (time.perf_counter() - started) * 1000.0
-            api_errors.append(
-                {
-                    "clip": row.clip,
-                    "tSec": row.t_sec,
-                    "mode": row.mode,
-                    "trueStage": row.true_stage,
-                    "errorType": "TIMEOUT",
-                    "error": str(exc),
-                    "latencyMs": elapsed_ms,
-                }
-            )
-            continue
-        except ProviderCallError as exc:
-            elapsed_ms = (time.perf_counter() - started) * 1000.0
-            api_errors.append(
-                {
-                    "clip": row.clip,
-                    "tSec": row.t_sec,
-                    "mode": row.mode,
-                    "trueStage": row.true_stage,
-                    "errorType": "PROVIDER_ERROR",
-                    "error": str(exc),
-                    "latencyMs": elapsed_ms,
-                }
-            )
+        result = None
+        elapsed_ms = 0.0
+        for attempt in range(max_retries + 1):
+            started = time.perf_counter()
+            try:
+                result = await classify_frame(request, provider=provider)
+                elapsed_ms = (time.perf_counter() - started) * 1000.0
+                break
+            except ProviderTimeoutError as exc:
+                elapsed_ms = (time.perf_counter() - started) * 1000.0
+                api_errors.append(
+                    {
+                        "clip": row.clip,
+                        "tSec": row.t_sec,
+                        "mode": row.mode,
+                        "trueStage": row.true_stage,
+                        "errorType": "TIMEOUT",
+                        "error": str(exc),
+                        "latencyMs": elapsed_ms,
+                    }
+                )
+                break
+            except ProviderCallError as exc:
+                elapsed_ms = (time.perf_counter() - started) * 1000.0
+                msg = str(exc)
+                if "HTTP 429" in msg and attempt < max_retries:
+                    await asyncio.sleep(5.0 * (2**attempt))
+                    continue
+                api_errors.append(
+                    {
+                        "clip": row.clip,
+                        "tSec": row.t_sec,
+                        "mode": row.mode,
+                        "trueStage": row.true_stage,
+                        "errorType": "PROVIDER_ERROR",
+                        "error": msg,
+                        "latencyMs": elapsed_ms,
+                    }
+                )
+                break
+
+        if result is None:
             continue
 
-        elapsed_ms = (time.perf_counter() - started) * 1000.0
         history_by_clip[row.clip].append(result.stage)
         records.append(
             EvalRecord(
@@ -359,6 +416,10 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--provider", choices=["gemini", "groq"], default=None, help="Override MODEL_PROVIDER")
     parser.add_argument("--model", default=None, help="Override MODEL_NAME")
     parser.add_argument("--limit", type=int, default=None, help="Optional max number of rows (e.g. 10)")
+    parser.add_argument("--max-width", type=int, default=None, help="Optional max JPEG width in px")
+    parser.add_argument("--delay", type=float, default=0.0, help="Optional seconds between requests")
+    parser.add_argument("--max-retries", type=int, default=0, help="Optional max retries on HTTP 429")
+    parser.add_argument("--json-out", type=Path, default=None, help="Optional path to save JSON report")
     args = parser.parse_args(argv)
 
     try:
@@ -379,6 +440,16 @@ def main(argv: list[str] | None = None) -> int:
             return 1
         rows = rows[: args.limit]
 
+    if args.max_width is not None and args.max_width <= 0:
+        print("--max-width must be a positive integer", file=sys.stderr)
+        return 1
+    if args.delay < 0:
+        print("--delay must be >= 0", file=sys.stderr)
+        return 1
+    if args.max_retries < 0:
+        print("--max-retries must be >= 0", file=sys.stderr)
+        return 1
+
     settings = get_settings()
     if args.provider is not None:
         settings = replace(settings, model_provider=args.provider)
@@ -387,10 +458,35 @@ def main(argv: list[str] | None = None) -> int:
 
     provider = build_provider(settings)
     records, missing_frames, api_errors = asyncio.run(
-        evaluate_rows(rows, args.frames_dir, provider=provider)
+        evaluate_rows(
+            rows,
+            args.frames_dir,
+            provider=provider,
+            max_width=args.max_width,
+            delay_seconds=args.delay,
+            max_retries=args.max_retries,
+        )
     )
     metrics = compute_metrics(records)
     print(format_report(metrics, missing_frames, api_errors))
+
+    if args.json_out is not None:
+        args.json_out.parent.mkdir(parents=True, exist_ok=True)
+        payload = {
+            "provider": settings.model_provider,
+            "model": settings.model_name,
+            "timeoutSeconds": settings.timeout_seconds,
+            "maxWidth": args.max_width,
+            "delaySeconds": args.delay,
+            "maxRetries429": args.max_retries,
+            "totalRows": len(rows),
+            "metrics": metrics,
+            "missingFrames": missing_frames,
+            "apiErrors": api_errors,
+            "records": [asdict(r) for r in records],
+        }
+        args.json_out.write_text(json.dumps(payload, indent=2), encoding="utf-8")
+
     return 0 if records else 1
 
 

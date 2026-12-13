@@ -169,3 +169,41 @@ def test_resolve_provider_and_default_timeout(monkeypatch: pytest.MonkeyPatch) -
     monkeypatch.delenv("VISION_TIMEOUT_SECONDS", raising=False)
     assert DEFAULT_TIMEOUT_SECONDS == pytest.approx(6.5)
     assert get_settings().timeout_seconds == pytest.approx(6.5)
+
+
+def test_get_settings_provider_specific_fallbacks_and_precedence(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    for key in (
+        "MODEL_API_KEY",
+        "MODEL_NAME",
+        "MODEL_PROVIDER",
+        "GEMINI_API_KEY",
+        "GEMINI_MODEL",
+        "GROQ_API_KEY",
+        "GROQ_MODEL",
+    ):
+        monkeypatch.delenv(key, raising=False)
+
+    # Gemini fallback when MODEL_API_KEY / MODEL_NAME are unset
+    monkeypatch.setenv("MODEL_PROVIDER", "gemini")
+    monkeypatch.setenv("GEMINI_API_KEY", "gem-fallback-key")
+    monkeypatch.setenv("GEMINI_MODEL", "gemini-fallback-model")
+    monkeypatch.setenv("GROQ_API_KEY", "groq-fallback-key")
+    monkeypatch.setenv("GROQ_MODEL", "groq-fallback-model")
+    gem_settings = get_settings()
+    assert gem_settings.model_api_key == "gem-fallback-key"
+    assert gem_settings.model_name == "gemini-fallback-model"
+
+    # Groq fallback when MODEL_PROVIDER=groq
+    monkeypatch.setenv("MODEL_PROVIDER", "groq")
+    groq_settings = get_settings()
+    assert groq_settings.model_api_key == "groq-fallback-key"
+    assert groq_settings.model_name == "groq-fallback-model"
+
+    # Explicit MODEL_API_KEY / MODEL_NAME take precedence over fallbacks
+    monkeypatch.setenv("MODEL_API_KEY", "explicit-key")
+    monkeypatch.setenv("MODEL_NAME", "explicit-model")
+    explicit_settings = get_settings()
+    assert explicit_settings.model_api_key == "explicit-key"
+    assert explicit_settings.model_name == "explicit-model"
