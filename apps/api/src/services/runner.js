@@ -13,19 +13,24 @@ import { emit } from "../socket/index.js";
 
 const ACTIVE = ["WATCHING", "ALERTED", "ACTING"];
 const SAVED = new Set(["STAGE", "WHISTLE", "FEEDBACK", "ACK", "STOP"]);
+const ACK_TIMEOUT_MS = Number(env.ACK_TIMEOUT_MS) || 5000;
 
 export const lastFrames = new Map();
 export const lastTelemetry = new Map();
 
-// One queue per session, so events never race.
+// One queue per session, so a frame, a tick and an ack never race.
 const locks = new Map();
 
 export function withLock(id, fn) {
   const key = String(id);
   const prev = locks.get(key) || Promise.resolve();
   const run = prev.then(fn);
+  const tail = run.catch(() => {});
 
-  locks.set(key, run.catch(() => {}));
+  locks.set(key, tail);
+  tail.then(() => {
+    if (locks.get(key) === tail) locks.delete(key);
+  });
 
   return run;
 }
@@ -34,13 +39,20 @@ export function handleEvent(sessionId, event) {
   return withLock(sessionId, () => processEvent(sessionId, event));
 }
 
-// Publish stove configuration using MongoDB _id as stoveId.
+// Publish complete stove configuration.
 export function publishConfig(stove) {
   const { offAngle, lowAngle, rimMm, maxTempC } = stove;
 
   publish(
     `pehredaar/${stove._id}/config`,
-    { offAngle, lowAngle, rimMm, maxTempC },
+    {
+      offAngle,
+      lowAngle,
+      rimMm,
+      maxTempC,
+      failsafe: true,
+      calibration: false,
+    },
     { qos: 1, retain: true }
   );
 }
@@ -52,14 +64,12 @@ function toEngine(s, stove, now) {
     ...o,
     sessionId: String(s._id),
     startedAt: s.startedAt?.getTime?.(),
-    recentStages: (o.recentStages || []).map(
-      ({ stage, confidence }) => ({
-        stage,
-        confidence,
-      })
-    ),
+    recentStages: (o.recentStages || []).map(({ stage, confidence }) => ({
+      stage,
+      confidence,
+    })),
     now,
-    ackTimeoutMs: env.ACK_TIMEOUT_MS,
+    ackTimeoutMs: ACK_TIMEOUT_MS,
     maxTempC: stove?.maxTempC ?? 250,
   };
 }
@@ -68,9 +78,7 @@ function endReasonFor(state, event) {
   if (state === "FAILED") return "DEVICE_FAILED";
   if (state === "STOPPED") return "COOK_STOPPED";
 
-  return event.type === "FEEDBACK"
-    ? "COOK_CONFIRMED"
-    : "AUTO_OFF";
+  return event.type === "FEEDBACK" ? "COOK_CONFIRMED" : "AUTO_OFF";
 }
 
 async function runAction(session, a, now) {
@@ -92,15 +100,12 @@ async function runAction(session, a, now) {
         sentAt: now,
         retries: given ? (prev?.retries ?? 0) + 1 : 0,
       };
+      session.markModified("pendingCommand");
 
       await Event.create({
         sessionId: session._id,
         type: "COMMAND",
-        payload: {
-          commandId,
-          ...rest,
-          retry: Boolean(given),
-        },
+        payload: { commandId, ...rest, retry: Boolean(given) },
       });
 
       break;
@@ -121,6 +126,9 @@ async function runAction(session, a, now) {
         frameUrl: ev.frameUrl ?? null,
       });
 
+      // TODO: upload lastFrames.get(String(session._id)) to Cloudinary.
+      // TODO: send web push.
+
       break;
     }
 
@@ -129,7 +137,6 @@ async function runAction(session, a, now) {
         ...(session.snoozedUntil || {}),
         [a.stage]: a.untilMs,
       };
-
       session.markModified("snoozedUntil");
       break;
     }
@@ -156,24 +163,17 @@ async function processEvent(sessionId, event) {
     return { session, ended: true };
   }
 
-  // Contract: session.stoveId is the Stove document's MongoDB _id.
   const stove = await Stove.findById(session.stoveId);
-
   const now = Date.now();
 
-  // Update session facts before running the engine.
   if (event.type === "STAGE") {
-    session.recentStages.push({
-      stage: event.stage,
-      confidence: event.confidence,
-    });
+    const next = [
+      ...(session.recentStages || []),
+      { stage: event.stage, confidence: event.confidence },
+    ].slice(-3);
 
-    if (session.recentStages.length > 3) {
-      session.recentStages.splice(
-        0,
-        session.recentStages.length - 3
-      );
-    }
+    session.recentStages = next;
+    session.markModified("recentStages");
   }
 
   if (event.type === "WHISTLE") {
@@ -195,11 +195,10 @@ async function processEvent(sessionId, event) {
     });
   }
 
-  const {
-    newState,
-    actions = [],
-    reason = "",
-  } = evaluate(toEngine(session, stove, now), event);
+  const { newState, actions = [], reason = "" } = evaluate(
+    toEngine(session, stove, now),
+    event
+  );
 
   if (
     event.type === "ACK" &&
@@ -207,6 +206,7 @@ async function processEvent(sessionId, event) {
     session.pendingCommand?.commandId === event.commandId
   ) {
     session.pendingCommand = null;
+    session.markModified("pendingCommand");
   }
 
   for (const action of actions) {
@@ -236,7 +236,7 @@ async function processEvent(sessionId, event) {
   return { session };
 }
 
-// Find an active session using its stoveId slug.
+// Find the active session for a stove.
 async function activeSession(stoveId) {
   return Session.findOne({
     stoveId,
@@ -249,12 +249,7 @@ export async function onMqtt(stoveId, kind, p) {
   if (kind === "status") {
     await Stove.updateOne(
       { _id: stoveId },
-      {
-        $set: {
-          online: p === "online",
-          lastSeenAt: new Date(),
-        },
-      }
+      { $set: { online: p === "online", lastSeenAt: new Date() } }
     );
 
     return;
@@ -267,11 +262,7 @@ export async function onMqtt(stoveId, kind, p) {
 
     await Stove.updateOne(
       { _id: stoveId },
-      {
-        $set: {
-          lastSeenAt: new Date(),
-        },
-      }
+      { $set: { online: true, lastSeenAt: new Date() } }
     );
 
     if (!session) return;

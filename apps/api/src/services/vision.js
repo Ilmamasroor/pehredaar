@@ -1,27 +1,84 @@
+
 import { env } from "../config/env.js";
 import { ApiError } from "../middleware/errorHandler.js";
 
+const TIMEOUT_MS = 8000;
+
 export async function classify(mode, imageBuffer, history) {
-  // Mock until Fatima's token is set. Remove this line when VISION_TOKEN is filled in.
-  if (!env.VISION_TOKEN) return { stage: "CALM", confidence: 0.9, notes: "mock" };
+  if (!env.VISION_TOKEN) {
+    console.error(
+      JSON.stringify({
+        level: "error",
+        msg: "VISION_TOKEN is missing. Returning UNKNOWN.",
+      })
+    );
+
+    return {
+      stage: "UNKNOWN",
+      confidence: 0,
+      notes: "Vision service authentication is not configured.",
+    };
+  }
 
   const ctrl = new AbortController();
-  const t = setTimeout(() => ctrl.abort(), 8000);
+  const t = setTimeout(() => ctrl.abort(), TIMEOUT_MS);
+
   try {
     const r = await fetch(`${env.VISION_URL}/v1/classify`, {
       method: "POST",
       signal: ctrl.signal,
-      headers: { "Content-Type": "application/json", Authorization: `Bearer ${env.VISION_TOKEN}` },
-      body: JSON.stringify({ mode, imageBase64: imageBuffer.toString("base64"), history }),
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${env.VISION_TOKEN}`,
+      },
+      body: JSON.stringify({
+        mode,
+        imageBase64: imageBuffer.toString("base64"),
+        history,
+      }),
     });
+
     if (!r.ok) {
-      console.warn(JSON.stringify({ level: "warn", msg: "vision error", status: r.status }));
-      throw new Error("vision " + r.status);
+      console.error(
+        JSON.stringify({
+          level: "error",
+          msg: "Vision service returned an error",
+          status: r.status,
+        })
+      );
+
+      throw new Error(`Vision service returned ${r.status}`);
     }
+
     const d = await r.json();
-    return typeof d.stage === "string" ? d : { stage: "UNKNOWN", confidence: 0, notes: "" };
-  } catch {
-    throw new ApiError("VISION_TIMEOUT", "Vision service did not respond");
+
+    if (typeof d.stage !== "string") {
+      return { stage: "UNKNOWN", confidence: 0, notes: "" };
+    }
+
+    return {
+      stage: d.stage,
+      confidence: Number.isFinite(d.confidence) ? d.confidence : 0,
+      notes: d.notes ?? "",
+    };
+  } catch (e) {
+    if (e.name === "AbortError") {
+      console.error("Vision service timeout");
+
+      throw new ApiError(
+        "VISION_TIMEOUT",
+        "Vision service did not respond"
+      );
+    }
+
+    if (e instanceof ApiError) throw e;
+
+    console.error("Vision service request failed:", e.message);
+
+    throw new ApiError(
+      "VISION_ERROR",
+      "Vision service request failed"
+    );
   } finally {
     clearTimeout(t);
   }

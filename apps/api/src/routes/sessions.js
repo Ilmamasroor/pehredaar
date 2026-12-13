@@ -21,6 +21,7 @@ import {
 
 const MODES = Object.values(C.Mode);
 const STOVE_MODES = ["MILK", "PRESSURE_COOKER", "SIMMER"];
+const ACTIVE = ["WATCHING", "ALERTED", "ACTING"];
 
 const upload = multer({
   storage: multer.memoryStorage(),
@@ -71,6 +72,40 @@ router.post(
       );
     }
 
+    // Validate timerMin whenever it is supplied.
+    if (
+      timerMin !== undefined &&
+      timerMin !== null &&
+      (!Number.isFinite(timerMin) || timerMin < 0)
+    ) {
+      throw new ApiError(
+        "VALIDATION_ERROR",
+        "timerMin must be a non-negative number"
+      );
+    }
+
+    // Pressure cooker requires a positive whistle target.
+    if (
+      mode === "PRESSURE_COOKER" &&
+      (!Number.isFinite(targetWhistles) || targetWhistles <= 0)
+    ) {
+      throw new ApiError(
+        "VALIDATION_ERROR",
+        "PRESSURE_COOKER requires targetWhistles greater than 0"
+      );
+    }
+
+    // Simmer requires a positive timer.
+    if (
+      mode === "SIMMER" &&
+      (!Number.isFinite(timerMin) || timerMin <= 0)
+    ) {
+      throw new ApiError(
+        "VALIDATION_ERROR",
+        "SIMMER requires timerMin greater than 0"
+      );
+    }
+
     // Contract: stoveId is the MongoDB _id.
     const stove = await Stove.findById(stoveId);
 
@@ -85,6 +120,19 @@ router.post(
       );
     }
 
+    // Stop all previous active sessions on this stove.
+    const previousSessions = await Session.find({
+      stoveId,
+      state: { $in: ACTIVE },
+    }).select("_id");
+
+    for (const previousSession of previousSessions) {
+      await handleEvent(previousSession._id, {
+        type: "STOP",
+      });
+    }
+
+    // Create the new session only after previous sessions are stopped.
     const session = await Session.create({
       stoveId,
       mode,
@@ -157,6 +205,8 @@ router.get(
     res.json(corrections);
   })
 );
+
+// Upload and classify a frame.
 router.post(
   "/:id/frames",
   upload.single("frame"),

@@ -1,4 +1,3 @@
-
 import "dotenv/config";
 
 export const env = {
@@ -13,4 +12,12 @@ export const env = {
   VAPID_PRIVATE_KEY: process.env.VAPID_PRIVATE_KEY,
   CORS_ORIGIN: process.env.CORS_ORIGIN || "*",
   ACK_TIMEOUT_MS: Number(process.env.ACK_TIMEOUT_MS || 5000),
+
+  // Used only while Fatima's Vision token is empty (testing without Vision).
+  MOCK_STAGE: process.env.MOCK_STAGE || "CALM",
+
+  // Alert frame storage (CP3/CP4). Leave empty until you set up Cloudinary.
+  CLOUDINARY_CLOUD_NAME: process.env.CLOUDINARY_CLOUD_NAME,
+  CLOUDINARY_API_KEY: process.env.CLOUDINARY_API_KEY,
+  CLOUDINARY_API_SECRET: process.env.CLOUDINARY_API_SECRET,
 };
