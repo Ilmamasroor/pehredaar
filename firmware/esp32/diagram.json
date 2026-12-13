@@ -22,14 +22,14 @@
       "id": "dist",
       "top": 150,
       "left": 200,
-      "attrs": {}
+      "attrs": { "value": "512" }
     },
     {
       "type": "wokwi-potentiometer",
       "id": "temp",
       "top": 150,
       "left": 300,
-      "attrs": {}
+      "attrs": { "value": "300" }
     },
     {
       "type": "wokwi-buzzer",

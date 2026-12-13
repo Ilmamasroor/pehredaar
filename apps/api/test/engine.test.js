@@ -55,11 +55,11 @@ test("MILK: one frame, low confidence or a gap does nothing", () => {
   assertNothing(frames({}, ["NEAR_RIM", 0.9], ["RISING", 0.9], ["NEAR_RIM", 0.9]));
 });
 
-test("MILK (Round 2): distanceMm <= rimMm turns off when rimMm is on the session", () => {
-  const event = { type: "TELEMETRY", distanceMm: 15, tempC: 90, knobAngle: 90 };
-  assertOff(evaluate(session({ rimMm: 15 }), event), { alert: false });
-  assertNothing(evaluate(session({ rimMm: 14 }), event));
-  assertNothing(evaluate(session(), event));
+test("MILK (Round 2): distanceMm < rimMm turns off when rimMm is on the session", () => {
+  const at = (distanceMm) => ({ type: "TELEMETRY", distanceMm, tempC: 90, knobAngle: 90 });
+  assertOff(evaluate(session({ rimMm: 15 }), at(14)), { alert: false });
+  assertNothing(evaluate(session({ rimMm: 15 }), at(15)));
+  assertNothing(evaluate(session(), at(14)));
 });
 
 test("PRESSURE_COOKER: whistleCount reaching targetWhistles turns off", () => {

@@ -86,7 +86,7 @@ function onTelemetry(session, event) {
     return turnOff("MAX_TEMP", null, "The pan is too hot. Turning the gas off.");
   }
   // Round 2 rule: applies only when Express puts rimMm on the session
-  if (session.mode === Mode.MILK && event.distanceMm <= session.rimMm) {
+  if (session.mode === Mode.MILK && event.distanceMm < session.rimMm) {
     return turnOff("MILK_RIM_DISTANCE");
   }
   return result(session.state, "no rule matched");
