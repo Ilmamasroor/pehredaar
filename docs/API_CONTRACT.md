@@ -33,10 +33,11 @@ Rules: the PWA talks **only** to the Core API. The device talks **only** to the 
 | `Stage` (MASALA) | `RAW`, `COOKING`, `OIL_SEPARATING` |
 | `Stage` (any mode) | `SMOKE`, `NO_PAN`, `UNKNOWN` |
 | `CommandAction` | `OFF`, `LOW`, `SET` |
+| `CommandReason` | `MILK_NEAR_RIM`, `MILK_RIM_DISTANCE`, `WHISTLE_TARGET`, `SIMMER_TIMER`, `SMOKE`, `MAX_TEMP`, `ACK_TIMEOUT` (retry), `CALIBRATION` (nudge) |
 | `EventType` | `STAGE`, `ALERT`, `COMMAND`, `ACK`, `WHISTLE`, `TELEMETRY_SPIKE`, `FEEDBACK`, `STATE` |
 | `Verdict` | `CONFIRM`, `NOT_YET`, `WRONG` |
 | `EndReason` | `AUTO_OFF`, `COOK_CONFIRMED`, `COOK_STOPPED`, `DEVICE_FAILED` |
-| `ErrorCode` | `VALIDATION_ERROR`, `NOT_FOUND`, `VISION_TIMEOUT`, `DEVICE_OFFLINE`, `INTERNAL` |
+| `ErrorCode` | `VALIDATION_ERROR`, `UNAUTHORIZED`, `NOT_FOUND`, `VISION_TIMEOUT`, `DEVICE_OFFLINE`, `INTERNAL` |
 | `DeviceStatus` | `online`, `offline` (lowercase) |
 
 ## 3. IDs, units, naming
@@ -67,8 +68,11 @@ Base path `/api`. All bodies JSON unless stated.
 | POST | `/api/sessions/:id/feedback` | `{alertId, verdict}` | `{state}` |
 | POST | `/api/sessions/:id/stop` | — | `{state: "STOPPED"}` |
 | GET | `/api/sessions/:id` | — | session + recent events |
+| GET | `/api/sessions/:id/corrections` | — | the session's corrections ("not yet" / "wrong" taps), newest first |
 | GET | `/api/sessions?stoveId=stove-01` | — | sessions, newest first |
+| GET | `/api/stoves` | — | all stoves |
 | GET | `/api/stoves/:id` | — | stove incl. calibration values |
+| GET | `/health` | — | `{ok: true}`, no auth; used to wake the free Render service |
 | GET | `/api/stoves/:id/status` | — | `{online, knobAngle, lastTelemetry}` |
 | POST | `/api/stoves/:id/nudge` | `{deltaDeg}` (−10 to 10), only when no session runs | `{knobAngle}` |
 | POST | `/api/stoves/:id/config` | `{offAngle?, lowAngle?, rimMm?, maxTempC?}` | saved stove (republished on MQTT `config`) |
@@ -123,6 +127,7 @@ POST /api/sessions/6759a1c2f1e2a3b4c5d6e7f8/feedback
 | Code | HTTP |
 |---|---|
 | `VALIDATION_ERROR` | 400 |
+| `UNAUTHORIZED` | 401 |
 | `NOT_FOUND` | 404 |
 | `DEVICE_OFFLINE` | 409 |
 | `VISION_TIMEOUT` | 504 |
@@ -134,7 +139,7 @@ Success responses return the object directly, no wrapper.
 
 ## 5. Socket.IO — Core API → PWA
 
-The PWA joins room `sessionId` after starting a session.
+After starting a session the PWA sends `socket.emit("join", {sessionId})`, and the Core API puts that socket in room `sessionId`.
 
 | Event | Payload |
 |---|---|
@@ -159,7 +164,8 @@ The PWA joins room `sessionId` after starting a session.
 | POST | `/v1/classify` | `{mode, imageBase64, history}` | `{stage, confidence, notes}` |
 | GET | `/v1/health` | — | `{ok, model}` |
 
-- Header `Authorization: Bearer <SERVICE_TOKEN>`.
+- `/v1/classify` needs header `Authorization: Bearer <SERVICE_TOKEN>`; missing or wrong → 401 `UNAUTHORIZED`. `/v1/health` is public and returns `{ok, model}` with the model name.
+- The provider is set explicitly by env `MODEL_PROVIDER` (`gemini` or `groq`), never guessed from `MODEL_NAME`. To switch to the backup, change the env vars on Render; there is no automatic fallback.
 - `imageBase64`: JPEG bytes, base64, no `data:` prefix.
 - `history`: the last 3 stages, oldest first.
 - Timeout: **8 s**. On timeout the Core API skips the frame and logs `VISION_TIMEOUT`.
@@ -178,13 +184,13 @@ POST /v1/classify
 
 ## 7. MQTT — Core API ↔ ESP32
 
-Topic tree per stove: `pehredaar/{stoveId}/...`. QoS 1 for command and ack, QoS 0 for telemetry.
+Topic tree per stove: `pehredaar/{stoveId}/...`. The cloud publishes `command` and `config` at QoS 1 and the device subscribes at QoS 1. The device publishes `ack`, `telemetry` and `status` at **QoS 0** (PubSubClient cannot publish QoS 1); a lost ack is covered by the cloud's retries and the device's idempotent `commandId` handling.
 
 | Topic | Direction | Payload | When |
 |---|---|---|---|
 | `pehredaar/{stoveId}/telemetry` | device → cloud | `{distanceMm, tempC, knobAngle, rssi, ts}` | every 1 s while a session runs |
 | `pehredaar/{stoveId}/command` | cloud → device | `{commandId, action, angle?, reason}` | on trigger |
-| `pehredaar/{stoveId}/ack` | device → cloud | `{commandId, ok, knobAngle, error?}` | after each command |
+| `pehredaar/{stoveId}/ack` | device → cloud | `{commandId?, ok, knobAngle, error?, reason?}` | after each command, and once after a local failsafe |
 | `pehredaar/{stoveId}/config` | cloud → device, retained | `{offAngle, lowAngle, rimMm, maxTempC, failsafe, calibration}` | on session start |
 | `pehredaar/{stoveId}/status` | device → cloud, retained + last will | `"online"` / `"offline"` | on connect; broker sends `offline` if the device drops |
 
@@ -198,11 +204,19 @@ Topic tree per stove: `pehredaar/{stoveId}/...`. QoS 1 for command and ack, QoS 
 // ack
 { "commandId": "0b7e6c2a-5d3f-4c1e-9a7b-2f8d1e4c6a90", "ok": true, "knobAngle": 0 }
 
+// ack for a rejected command
+{ "commandId": "5c1d…", "ok": false, "knobAngle": 45, "error": "would turn the knob away from off" }
+
+// ack after a local failsafe: no command caused it, so no commandId
+{ "ok": true, "knobAngle": 0, "reason": "LOCAL_FAILSAFE" }
+
 // config
 { "offAngle": 0, "lowAngle": 45, "rimMm": 15, "maxTempC": 250, "failsafe": true, "calibration": false }
 ```
 
 `rimMm` and `maxTempC` above are example values; tune them in testing.
+
+**Ack rules.** `commandId` is present in every ack except the local-failsafe ack. A repeated `commandId` does not move the knob again; the device re-sends the earlier ack. `config.failsafe` is ignored by the device: the local failsafe is always on (the field is kept for compatibility).
 
 ### Knob rules
 
@@ -212,7 +226,7 @@ Topic tree per stove: `pehredaar/{stoveId}/...`. QoS 1 for command and ack, QoS 
 
 ### Device failsafe (works without Wi-Fi)
 
-If `distanceMm < rimMm` or `tempC > maxTempC`, the ESP32 turns the knob to `offAngle`, sounds the buzzer, and publishes an ack with `reason: "LOCAL_FAILSAFE"` once back online. On disconnect it retries with back-off; the failsafe keeps running.
+If `distanceMm < rimMm` or `tempC > maxTempC`, the ESP32 turns the knob to `offAngle`, sounds the buzzer, and publishes `{ok: true, knobAngle, reason: "LOCAL_FAILSAFE"}` (no `commandId`) once back online. It cannot be switched off by `config`. After a restart the knob returns to its last target, never back up. On disconnect it retries with back-off; the failsafe keeps running.
 
 ---
 
@@ -228,12 +242,12 @@ evaluate(session, event) -> { newState, actions, reason }
 
 | Input | Shape |
 |---|---|
-| `session` | `{sessionId, stoveId, mode, state, targetWhistles, whistleCount, timerMin, startedAt, recentStages: [{stage, confidence}], snoozedUntil: {STAGE: ms}, pendingCommand: {commandId, sentAt, retries} or null}` |
+| `session` | `{sessionId, stoveId, mode, state, targetWhistles, whistleCount, timerMin, startedAt, recentStages: [{stage, confidence}], snoozedUntil: {STAGE: ms}, pendingCommand: {commandId, sentAt, retries} or null, ackTimeoutMs, now, maxTempC, rimMm?}` — Express sets these before every call: `now` = `Date.now()` (the engine uses `event.now` first, then `session.now`); `ackTimeoutMs` from env `ACK_TIMEOUT_MS` (default 5000); `maxTempC` from the stove (default 250); `rimMm` from the stove in Round 2 only, left unset in Round 1 because the device handles the rim locally |
 | STAGE | `{type: "STAGE", stage, confidence}` |
 | WHISTLE | `{type: "WHISTLE", count}` |
 | TELEMETRY | `{type: "TELEMETRY", distanceMm, tempC, knobAngle}` |
-| ACK | `{type: "ACK", commandId, ok, knobAngle}` |
-| FEEDBACK | `{type: "FEEDBACK", alertId, verdict}` |
+| ACK | `{type: "ACK", commandId?, ok, knobAngle, reason?}` — no `commandId` when `reason` is `LOCAL_FAILSAFE` |
+| FEEDBACK | `{type: "FEEDBACK", alertId, verdict, stage}` — Express looks up `stage` from the alert; the REST body stays `{alertId, verdict}` |
 | TICK | `{type: "TICK", now}` — Express sends one per active session every 1 s |
 | STOP | `{type: "STOP"}` |
 
@@ -241,18 +255,24 @@ evaluate(session, event) -> { newState, actions, reason }
 
 | Action | Shape | Express does |
 |---|---|---|
-| COMMAND | `{type: "COMMAND", action, angle?, reason}` | adds `commandId`, publishes to `command`, saves a COMMAND event |
+| COMMAND | `{type: "COMMAND", action, angle?, reason, commandId?}` | no `commandId`: new command, Express generates a UUID, sets `pendingCommand = {commandId, sentAt: now, retries: 0}`. With `commandId`: a retry, Express re-sends with the **same** id and increments `retries`, `sentAt = now`. Publishes to `command`, saves a COMMAND event |
 | ALERT | `{type: "ALERT", level, stage, message}` | saves an ALERT event, emits `alert`, sends web push |
 | SNOOZE | `{type: "SNOOZE", stage, untilMs}` | stores it on the session |
 
 Express saves `newState` and emits `state` whenever it changes.
+
+**Order of work in Express (the engine is pure and updates nothing itself):**
+1. Before calling `evaluate`: on STAGE, append `{stage, confidence}` to `recentStages` (keep the last 3; "2 frames in a row" = the last two entries); on WHISTLE, set `whistleCount = count`.
+2. Call `evaluate(session, event)`.
+3. Carry out the actions, save `newState`; on an ACK whose `commandId` matches `pendingCommand`, set `pendingCommand = null`.
+4. When a session ends: `endReason` `AUTO_OFF` for any automatic turn-off, including an ACK with `reason` `LOCAL_FAILSAFE` (the ACK event records why); `DEVICE_FAILED` for state `FAILED`.
 
 **Decision rules** (starting values, tune on clips)
 
 | Mode | Condition | Action | New state |
 |---|---|---|---|
 | MILK | `NEAR_RIM` ≥ 0.70, 2 frames in a row | OFF + RED alert | `ACTING` |
-| MILK (Round 2) | `distanceMm` ≤ `rimMm` | OFF | `ACTING` |
+| MILK (Round 2) | `distanceMm` < `rimMm` (same as the device failsafe) | OFF | `ACTING` |
 | PRESSURE_COOKER | `whistleCount` = `targetWhistles` | OFF + RED alert | `ACTING` |
 | ONION | `GOLDEN` ≥ 0.65, 2 in a row | AMBER alert | `ALERTED` |
 | ONION | `BROWN` ≥ 0.65, 1 frame | AMBER alert | `ALERTED` |
@@ -260,7 +280,10 @@ Express saves `newState` and emits `state` whenever it changes.
 | SIMMER | timer reaches `timerMin` | OFF | `ACTING` |
 | Any | `SMOKE` ≥ 0.60, 2 in a row, or `tempC` > `maxTempC` | OFF + RED alert | `ACTING` |
 | Any | `NO_PAN` 3 frames in a row | AMBER "Is the pot on the stove?" | `ALERTED` |
-| Any | no ack within 5 s after 2 retries | RED "Turn the gas off now" | `FAILED` |
+| Any | on TICK, `now - pendingCommand.sentAt > ackTimeoutMs` and `retries < 2` | COMMAND retry with the same `commandId` | unchanged |
+| Any | same, with `retries` = 2 | RED "Turn the gas off now" | `FAILED` |
+| Any | ACK with `reason` `LOCAL_FAILSAFE` | RED "Pehredaar turned your gas off" | `DONE` |
+| Any | ACK with matching `commandId` and `ok: false` | RED "Turn the gas off now" | `FAILED` |
 
 After `NOT_YET`: no repeat of that stage for 60 s. After `WRONG`: 120 s, and the frame is saved to `corrections`.
 
@@ -269,9 +292,9 @@ After `NOT_YET`: no repeat of that stage for 60 s. After `WRONG`: 120 s, and the
 | State | Entered when | Next |
 |---|---|---|
 | `WATCHING` | session starts | `ALERTED`, `ACTING`, `STOPPED` |
-| `ALERTED` | a call-back stage is detected | `WATCHING` on snooze; `DONE` on confirm |
-| `ACTING` | an auto-off trigger fires and a command is sent | `DONE` on ack; `FAILED` if no ack |
-| `FAILED` | no ack after retries | — (urgent alert) |
+| `ALERTED` | a call-back stage is detected | `WATCHING` on snooze; `DONE` on confirm; `ACTING` if an auto-off rule fires (burn guard still works while an alert waits); further AMBER alerts are held back |
+| `ACTING` | an auto-off trigger fires and a command is sent | `DONE` on ack; `FAILED` if no ack, or the device rejects it; `STOPPED` if the cook stops |
+| `FAILED` | no ack after retries, or `ok: false` for the pending command | — (urgent alert; `endReason` `DEVICE_FAILED`) |
 | `DONE` | knob confirmed off, or cook ends | — |
 | `STOPPED` | cook cancels | — |
 
@@ -296,8 +319,8 @@ Only frames that triggered an alert are stored (Cloudinary or GridFS).
 | Service | Variables |
 |---|---|
 | PWA | `VITE_API_URL`, `VITE_VAPID_PUBLIC_KEY` |
-| Core API | `MONGO_URI`, `MQTT_URL`, `MQTT_USER`, `MQTT_PASS`, `VISION_URL`, `VISION_TOKEN`, `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `CORS_ORIGIN` |
-| Vision service | `MODEL_API_KEY`, `MODEL_NAME`, `SERVICE_TOKEN` |
+| Core API | `MONGO_URI`, `MQTT_URL`, `MQTT_USER`, `MQTT_PASS`, `VISION_URL`, `VISION_TOKEN`, `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `CORS_ORIGIN`, `ACK_TIMEOUT_MS` (default 5000; 15000 for the Wokwi demo, whose messages arrive about every 5 s) |
+| Vision service | `MODEL_PROVIDER` (`gemini` or `groq`), `MODEL_API_KEY`, `MODEL_NAME`, `SERVICE_TOKEN`, `VISION_TIMEOUT_SECONDS` (default 6.5, under the Core API's 8 s) |
 | Device (`secrets.h`, never committed) | `WIFI_SSID`, `WIFI_PASS`, `MQTT_URL`, `MQTT_USER`, `MQTT_PASS`, `STOVE_ID` |
 
 **Broker values.** Backend `MQTT_URL` is a full URL: `mqtts://<cluster host>:8883`. Device `MQTT_URL` in `secrets.h` is the **host only** (no scheme, no port); `MQTT_PORT` is `8883`. The host and passwords are shared privately and never committed.
