@@ -1,1 +1,8 @@
-TODO (Fatima): milk prompt — start from the AI spec page in Notion
+Mode: MILK
+Permitted mode-specific stages:
+- CALM: milk is relatively still, with no meaningful steaming or foam rise.
+- STEAMING: visible steam or heating activity, but foam is not visibly climbing.
+- RISING: foam is visibly climbing.
+- NEAR_RIM: foam is within approximately 2 cm of the pot rim.
+
+Common stages also permitted: SMOKE, NO_PAN, UNKNOWN.
