@@ -5,7 +5,6 @@ import Banner from "../components/Banner.jsx";
 import Button from "../components/Button.jsx";
 import KnobDial from "../components/KnobDial.jsx";
 import Skeleton, { SkeletonCard } from "../components/Skeleton.jsx";
-import * as api from "../api/rest-client.js";
 import { useStoveStatus } from "../hooks/useStoveStatus.js";
 import {
   formatAngle,
@@ -13,61 +12,15 @@ import {
   formatTemperature,
 } from "../shared/format.js";
 
-/** POST /nudge accepts -10 to 10 degrees; one tap moves this much. */
-const NUDGE_STEP = 5;
-
 export default function Calibrate() {
   const navigate = useNavigate();
-  const {
-    stoveId,
-    stove,
-    online,
-    loading,
-    error,
-    knobAngle,
-    reload,
-    setStove,
-  } = useStoveStatus();
+  const { stove, loading, error, knobAngle, reload } = useStoveStatus();
 
   const [angle, setAngle] = useState(null);
-  const [busy, setBusy] = useState(null);
-  const [actionError, setActionError] = useState(null);
-  const [saved, setSaved] = useState(null);
 
   useEffect(() => {
     if (typeof knobAngle === "number") setAngle(knobAngle);
   }, [knobAngle]);
-
-  const nudge = async (deltaDeg) => {
-    setBusy(deltaDeg < 0 ? "minus" : "plus");
-    setActionError(null);
-    setSaved(null);
-    try {
-      const result = await api.nudgeKnob(stoveId, deltaDeg);
-      if (typeof result?.knobAngle === "number") setAngle(result.knobAngle);
-    } catch (err) {
-      setActionError(err.message);
-    } finally {
-      setBusy(null);
-    }
-  };
-
-  const save = async (key, patch) => {
-    setBusy(key);
-    setActionError(null);
-    setSaved(null);
-    try {
-      const nextStove = await api.saveStoveConfig(stoveId, patch);
-      if (nextStove) setStove(nextStove);
-      setSaved(key);
-    } catch (err) {
-      setActionError(err.message);
-    } finally {
-      setBusy(null);
-    }
-  };
-
-  const offline = online === false;
 
   return (
     <div className="screen">
@@ -91,19 +44,10 @@ export default function Calibrate() {
         </Banner>
       ) : null}
 
-      {actionError ? (
-        <Banner tone="error" title="Not saved">
-          {actionError}
-        </Banner>
-      ) : null}
-
-      {saved ? (
-        <Banner tone="success" title="Saved">
-          {saved === "off"
-            ? `OFF is now ${formatAngle(angle)}.`
-            : `LOW is now ${formatAngle(angle)}.`}
-        </Banner>
-      ) : null}
+      <Banner tone="info" title="Calibration comes in Round 2">
+        The knob cannot be moved from the app yet. The saved values below are
+        what the stove reported.
+      </Banner>
 
       {loading && !stove ? (
         <SkeletonCard lines={3} height={240} />
@@ -113,59 +57,6 @@ export default function Calibrate() {
             <p className="card__label">Live knob angle</p>
             <KnobDial angle={angle} />
             <p className="card__meta">0-180 degrees, straight from the stove</p>
-          </section>
-
-          <section className="section">
-            <div className="section__head">
-              <h2 className="section__title">Nudge the knob</h2>
-              <span className="section__meta">{NUDGE_STEP}° per tap</span>
-            </div>
-            <div className="nudge">
-              <button
-                type="button"
-                className="nudge__btn"
-                onClick={() => nudge(-NUDGE_STEP)}
-                disabled={offline || busy !== null}
-                aria-label={`Nudge minus ${NUDGE_STEP} degrees`}
-              >
-                <span className="nudge__sign">−</span>
-                <span className="nudge__value">{NUDGE_STEP}°</span>
-              </button>
-              <button
-                type="button"
-                className="nudge__btn"
-                onClick={() => nudge(NUDGE_STEP)}
-                disabled={offline || busy !== null}
-                aria-label={`Nudge plus ${NUDGE_STEP} degrees`}
-              >
-                <span className="nudge__sign">+</span>
-                <span className="nudge__value">{NUDGE_STEP}°</span>
-              </button>
-            </div>
-            <p className="hint">
-              {offline
-                ? "The stove device is offline, so the knob cannot move right now."
-                : "Move the knob until it matches the marks on your stove, then save."}
-            </p>
-          </section>
-
-          <section className="section">
-            <Button
-              variant="secondary"
-              full
-              onClick={() => save("off", { offAngle: angle })}
-              disabled={angle === null || busy !== null}
-            >
-              Save as OFF
-            </Button>
-            <Button
-              variant="secondary"
-              full
-              onClick={() => save("low", { lowAngle: angle })}
-              disabled={angle === null || busy !== null}
-            >
-              Save as LOW
-            </Button>
           </section>
 
           <section className="card">
@@ -187,10 +78,6 @@ export default function Calibrate() {
               <span>{formatTemperature(stove?.maxTempC)}</span>
             </div>
           </section>
-
-          <p className="footnote">
-            Calibration only works when no session is running.
-          </p>
         </>
       )}
     </div>

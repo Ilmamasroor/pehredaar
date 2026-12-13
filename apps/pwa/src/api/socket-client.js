@@ -9,16 +9,21 @@ import { openMockSession } from "./mock-api.js";
 
 /**
  * @param {string} sessionId room to join
- * @param {object} handlers onConnect, onDisconnect, onError, onState, onAlert, onKnob, onTelemetry
+ * @param {object} handlers onConnect, onReconnect, onDisconnect, onError, onState, onAlert, onKnob, onTelemetry
  * @returns {{ close: () => void }}
  */
 export function connectSession(sessionId, handlers = {}) {
   if (USE_MOCK) return openMockSession(sessionId, handlers);
 
   const socket = io(API_URL, { transports: ["websocket", "polling"] });
+  let connectedOnce = false;
 
   socket.on("connect", () => {
-    socket.emit("join", sessionId);
+    socket.emit("join", { sessionId });
+    // A reconnect may have missed a RED alert or a state change, so let the
+    // caller refetch instead of trusting what is on screen.
+    if (connectedOnce) handlers.onReconnect?.();
+    connectedOnce = true;
     handlers.onConnect?.();
   });
   socket.on("disconnect", () => handlers.onDisconnect?.());

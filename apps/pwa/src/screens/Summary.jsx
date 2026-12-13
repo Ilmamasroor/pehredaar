@@ -55,9 +55,11 @@ export default function Summary() {
     (event) => event.type === "ALERT",
   ).length;
   const duration = elapsedMs(session?.startedAt, session?.endedAt);
-  const endLabel = session?.endReason
-    ? END_REASON_LABEL[session.endReason]
-    : (STATE_LABEL[session?.state] ?? "Unknown");
+  // An end reason with no label falls back to the state, never to a blank.
+  const endLabel =
+    END_REASON_LABEL[session?.endReason] ??
+    STATE_LABEL[session?.state] ??
+    "Unknown";
 
   return (
     <div className="screen">

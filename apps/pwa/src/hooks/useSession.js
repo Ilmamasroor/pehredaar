@@ -37,13 +37,11 @@ export function useSession(sessionId) {
       setState(data?.state ?? null);
       setEndReason(data?.endReason ?? null);
 
-      const events = data?.events ?? [];
-      const lastWhistle = [...events]
-        .reverse()
-        .find((event) => event.type === "WHISTLE");
-      if (typeof lastWhistle?.count === "number") {
-        countRef.current = lastWhistle.count;
-        setWhistleCount(lastWhistle.count);
+      // The count lives on the session itself; the event list only carries the
+      // most recent events, so it is not a reliable counter.
+      if (typeof data?.whistleCount === "number") {
+        countRef.current = data.whistleCount;
+        setWhistleCount(data.whistleCount);
       }
       setError(null);
     } catch (err) {
@@ -62,6 +60,9 @@ export function useSession(sessionId) {
 
     const connection = connectSession(sessionId, {
       onConnect: () => setConnected(true),
+      // The socket was down for a while: refetch so a missed RED alert or a
+      // state change is picked up.
+      onReconnect: () => load(),
       onDisconnect: () => setConnected(false),
       onState: (payload) => {
         if (payload?.state) applyState(payload.state, payload.reason ?? null);
@@ -77,7 +78,7 @@ export function useSession(sessionId) {
       connection.close();
       setConnected(false);
     };
-  }, [sessionId, applyState]);
+  }, [sessionId, applyState, load]);
 
   /** Count the whistle on screen and tell the Core API about it. */
   const registerWhistle = useCallback(async () => {

@@ -17,15 +17,19 @@ import {
 
 /**
  * Accuracy is read from corrections: every alert the cook answered with a
- * verdict counts once, and CONFIRM is a correct alert.
+ * verdict counts once, and CONFIRM is a correct alert. A session the API sent
+ * without events tells us nothing, so it is skipped instead of counted as 0.
  */
 function accuracyFromSessions(sessions) {
   let answered = 0;
   let confirmed = 0;
+  let known = false;
 
   sessions.forEach((session) => {
+    if (!Array.isArray(session.events)) return;
+    known = true;
     const verdicts = new Map();
-    (session.events ?? []).forEach((event) => {
+    session.events.forEach((event) => {
       if (event.type === "FEEDBACK" && event.alertId)
         verdicts.set(event.alertId, event.verdict);
     });
@@ -36,6 +40,7 @@ function accuracyFromSessions(sessions) {
   });
 
   return {
+    known,
     answered,
     percent: answered > 0 ? Math.round((confirmed / answered) * 100) : null,
   };
@@ -69,6 +74,11 @@ export default function History() {
     () => accuracyFromSessions(sessions ?? []),
     [sessions],
   );
+  const accuracyMeta = !accuracy.known
+    ? "--"
+    : accuracy.answered === 0
+      ? "No corrections yet"
+      : `${accuracy.answered} ${accuracy.answered === 1 ? "correction" : "corrections"}`;
 
   return (
     <div className="screen">
@@ -106,11 +116,7 @@ export default function History() {
                 {accuracy.percent === null ? "--" : `${accuracy.percent}%`}
               </p>
             </div>
-            <p className="accuracy__meta">
-              {accuracy.answered === 0
-                ? "No corrections yet"
-                : `${accuracy.answered} ${accuracy.answered === 1 ? "correction" : "corrections"}`}
-            </p>
+            <p className="accuracy__meta">{accuracyMeta}</p>
           </section>
 
           <section className="section">
@@ -122,9 +128,11 @@ export default function History() {
             {sessions && sessions.length > 0 ? (
               <ul className="history-list">
                 {sessions.map((session) => {
-                  const alerts = (session.events ?? []).filter(
-                    (event) => event.type === "ALERT",
-                  ).length;
+                  // A list row without events means "not sent", not "no alerts".
+                  const alerts = Array.isArray(session.events)
+                    ? session.events.filter((event) => event.type === "ALERT")
+                        .length
+                    : null;
                   return (
                     <li key={session.sessionId}>
                       <button
@@ -155,7 +163,10 @@ export default function History() {
                             {formatDuration(
                               elapsedMs(session.startedAt, session.endedAt),
                             )}{" "}
-                            · {alerts} {alerts === 1 ? "alert" : "alerts"}
+                            ·{" "}
+                            {alerts === null
+                              ? "--"
+                              : `${alerts} ${alerts === 1 ? "alert" : "alerts"}`}
                           </span>
                         </span>
                       </button>

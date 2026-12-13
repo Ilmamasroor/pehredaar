@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import AlertScreen from "../components/AlertScreen.jsx";
 import AppBar from "../components/AppBar.jsx";
@@ -16,6 +16,7 @@ import { CAMERA_CONFIG } from "../config/camera.js";
 import { useCamera } from "../hooks/useCamera.js";
 import { useSession } from "../hooks/useSession.js";
 import { useStoveStatus } from "../hooks/useStoveStatus.js";
+import { useWakeLock } from "../hooks/useWakeLock.js";
 import { useWhistleDetector } from "../hooks/useWhistleDetector.js";
 import { playAlarm } from "../shared/alarm.js";
 import { FAILED_MESSAGE } from "../shared/alert-messages.js";
@@ -39,6 +40,37 @@ import {
 
 /** RED outranks AMBER, so an equal or higher level replaces what is open. */
 const ALERT_RANK = { [ALERT_LEVEL.AMBER]: 1, [ALERT_LEVEL.RED]: 2 };
+
+/** States where an alert the cook has not answered still belongs on screen. */
+const RESUME_ALERT_STATES = [
+  SESSION_STATE.ALERTED,
+  SESSION_STATE.ACTING,
+  SESSION_STATE.DONE,
+];
+
+/**
+ * The newest alert in a reloaded session that the cook has not answered yet.
+ * A reconnect cannot replay what the socket missed, so the events the server
+ * stored are the only record; a FEEDBACK event with the same alertId means the
+ * alert was answered and must never be reopened.
+ */
+function unansweredAlert(session) {
+  if (!session || !RESUME_ALERT_STATES.includes(session.state)) return null;
+  const events = Array.isArray(session.events) ? session.events : [];
+  const answered = new Set(
+    events
+      .filter((event) => event?.type === "FEEDBACK" && event.alertId != null)
+      .map((event) => String(event.alertId)),
+  );
+  // Events are oldest first, so the last unanswered ALERT is the newest.
+  for (let index = events.length - 1; index >= 0; index -= 1) {
+    const event = events[index];
+    if (event?.type !== "ALERT" || event.alertId == null) continue;
+    if (answered.has(String(event.alertId))) continue;
+    return event;
+  }
+  return null;
+}
 
 export default function LiveSession() {
   const { id } = useParams();
@@ -82,6 +114,8 @@ export default function LiveSession() {
   const [activeAlert, setActiveAlert] = useState(null);
   const [busy, setBusy] = useState(null);
   const stageRef = useRef(null);
+  const answeredRef = useRef(new Set());
+  const missedAlert = useMemo(() => unansweredAlert(session), [session]);
 
   const camera = useCamera({ enabled: needsCamera });
   const { status: cameraStatus, captureFrame } = camera;
@@ -93,6 +127,10 @@ export default function LiveSession() {
     const timer = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(timer);
   }, []);
+
+  // The cook watches the pot on this screen: hold the screen on until the
+  // session ends, and let go as soon as they leave it.
+  useWakeLock(Boolean(session) && !TERMINAL_STATES.includes(state));
 
   // Alerts are a layer over this screen, never a screen of their own: the
   // camera, the whistle detector and the socket must keep running while one is
@@ -109,14 +147,28 @@ export default function LiveSession() {
     });
   }, [alert]);
 
+  // A reconnect reloads the session, and that reload can hold an alert the
+  // socket never delivered here. Reopen the newest unanswered one so the cook
+  // sees it before anything redirects to the summary.
+  useEffect(() => {
+    if (!missedAlert?.alertId) return;
+    if (answeredRef.current.has(String(missedAlert.alertId))) return;
+    setActiveAlert((open) => open ?? missedAlert);
+  }, [missedAlert]);
+
   // The server decides when the session is over; the PWA only follows.
   // FAILED is the exception: it stays on screen with its message and alarm.
   useEffect(() => {
     if (!state || !TERMINAL_STATES.includes(state)) return;
     if (state === SESSION_STATE.FAILED) return;
-    if (activeAlert) return; // the cook answers the open alert first
+    // The cook answers the open alert first, including one just restored from
+    // the reload, which has not reached activeAlert yet on this render.
+    if (activeAlert) return;
+    if (missedAlert && !answeredRef.current.has(String(missedAlert.alertId))) {
+      return;
+    }
     navigate(`/session/${id}/summary`, { replace: true });
-  }, [state, activeAlert, id, navigate]);
+  }, [state, activeAlert, missedAlert, id, navigate]);
 
   // FAILED is the one state that must make a sound.
   useEffect(() => {
@@ -196,6 +248,8 @@ export default function LiveSession() {
       setBusy(null);
       if (!result) return;
 
+      // Answered: remember it locally too, so a reload cannot reopen it.
+      answeredRef.current.add(String(activeAlert.alertId));
       setActiveAlert(null);
       const next = result.state ?? state;
       if (next && TERMINAL_STATES.includes(next)) {
@@ -283,8 +337,9 @@ export default function LiveSession() {
 
       {visionTimeouts >= CAMERA_CONFIG.MAX_CONSECUTIVE_VISION_TIMEOUTS ? (
         <Banner tone="warning" title="Vision is timing out">
-          {visionTimeouts} frames in a row did not come back. Alerts still work,
-          but the stage on screen may be old.
+          {visionTimeouts} frames in a row did not come back. Alerts and
+          auto-off both depend on the camera, so watch the pot yourself until it
+          recovers.
         </Banner>
       ) : null}
 
