@@ -63,7 +63,10 @@ def parse_model_output(raw_text: str, mode: str) -> ClassifyResponse:
     confidence = parsed.get("confidence")
     if isinstance(confidence, bool) or not isinstance(confidence, (int, float)):
         return unknown_fallback()
-    confidence_val = float(confidence)
+    try:
+        confidence_val = float(confidence)
+    except (ValueError, OverflowError):
+        return unknown_fallback()
     if not math.isfinite(confidence_val) or not (0.0 <= confidence_val <= 1.0):
         return unknown_fallback()
 
