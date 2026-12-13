@@ -81,6 +81,56 @@ function endReasonFor(state, event) {
   return event.type === "FEEDBACK" ? "COOK_CONFIRMED" : "AUTO_OFF";
 }
 
+// Confidence of the latest recentStages record for a stage, or null.
+export function latestConfidence(recentStages, stage) {
+  if (stage == null) return null;
+
+  const records = Array.isArray(recentStages) ? recentStages : [];
+
+  for (let i = records.length - 1; i >= 0; i -= 1) {
+    const record = records[i];
+
+    if (record?.stage !== stage) continue;
+
+    const confidence = record.confidence;
+
+    return typeof confidence === "number" && Number.isFinite(confidence)
+      ? confidence
+      : null;
+  }
+
+  return null;
+}
+
+// Save the ALERT and push it to the session room, both with the same confidence.
+// Dependencies are injectable so the alert behaviour is testable without a database.
+export async function raiseAlert(
+  session,
+  action,
+  { createEvent = (doc) => Event.create(doc), send = emit } = {}
+) {
+  const { type, ...rest } = action;
+
+  const payload = {
+    ...rest,
+    confidence: latestConfidence(session.recentStages, action.stage),
+  };
+
+  const ev = await createEvent({
+    sessionId: session._id,
+    type: "ALERT",
+    payload,
+  });
+
+  send(session._id, "alert", {
+    alertId: String(ev._id),
+    ...payload,
+    frameUrl: ev.frameUrl ?? null,
+  });
+
+  return ev;
+}
+
 async function runAction(session, a, now) {
   switch (a.type) {
     case "COMMAND": {
@@ -112,19 +162,7 @@ async function runAction(session, a, now) {
     }
 
     case "ALERT": {
-      const { type, ...rest } = a;
-
-      const ev = await Event.create({
-        sessionId: session._id,
-        type: "ALERT",
-        payload: rest,
-      });
-
-      emit(session._id, "alert", {
-        alertId: String(ev._id),
-        ...rest,
-        frameUrl: ev.frameUrl ?? null,
-      });
+      await raiseAlert(session, a);
 
       // TODO: upload lastFrames.get(String(session._id)) to Cloudinary.
       // TODO: send web push.
