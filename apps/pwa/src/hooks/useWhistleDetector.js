@@ -1,14 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { WHISTLE_CONFIG } from "../config/whistle.js";
+import { createWhistleDetector } from "../shared/whistle-detector.js";
 
 const MIC_DENIED_MESSAGE =
   "Pehredaar needs the microphone to hear the pressure cooker whistle. Allow microphone access for this site in your browser settings, then try again.";
 
 /**
  * Pressure-cooker whistle detector, entirely in the browser.
- * Band energy in 1500-5000 Hz is compared with the ambient baseline measured
- * over the first 10 s; a whistle is 600 ms above mean + 4 x std, then 3 s of
- * cooldown. All tuning lives in src/config/whistle.js.
+ * This hook owns the microphone; src/shared/whistle-detector.js decides what is
+ * a whistle. All tuning lives in src/config/whistle.js.
  */
 export function useWhistleDetector({ enabled = false, onWhistle } = {}) {
   const [status, setStatus] = useState("idle"); // idle | starting | listening | denied | error
@@ -85,92 +85,25 @@ export function useWhistleDetector({ enabled = false, onWhistle } = {}) {
         source,
         stream,
         bins: new Float32Array(analyser.frequencyBinCount),
-        startedAt: performance.now(),
-        baseline: [],
-        mean: 0,
-        std: 0,
-        ready: false,
-        aboveSince: null,
-        cooldownUntil: 0,
+        detector: createWhistleDetector(),
         detections: 0,
         timer: null,
       };
 
       const sample = () => {
         analyser.getFloatFrequencyData(audio.bins);
-        const hzPerBin = context.sampleRate / analyser.fftSize;
-        const fromBin = Math.max(
-          0,
-          Math.floor(WHISTLE_CONFIG.BAND_MIN_HZ / hzPerBin),
+        const result = audio.detector.push(
+          audio.bins,
+          context.sampleRate,
+          performance.now(),
         );
-        const toBin = Math.min(
-          audio.bins.length - 1,
-          Math.ceil(WHISTLE_CONFIG.BAND_MAX_HZ / hzPerBin),
-        );
-
-        let sum = 0;
-        let count = 0;
-        for (let bin = fromBin; bin <= toBin; bin += 1) {
-          const db = audio.bins[bin];
-          if (Number.isFinite(db)) {
-            sum += db;
-            count += 1;
-          }
-        }
-        if (count === 0) return;
-
-        const bandDb = sum / count;
-        const now = performance.now();
-
-        if (!audio.ready) {
-          audio.baseline.push(bandDb);
-          setBaselineProgress(
-            Math.min(1, (now - audio.startedAt) / WHISTLE_CONFIG.BASELINE_MS),
-          );
-
-          if (
-            now - audio.startedAt >= WHISTLE_CONFIG.BASELINE_MS &&
-            audio.baseline.length > 4
-          ) {
-            const mean =
-              audio.baseline.reduce((total, value) => total + value, 0) /
-              audio.baseline.length;
-            const variance =
-              audio.baseline.reduce(
-                (total, value) => total + (value - mean) ** 2,
-                0,
-              ) / audio.baseline.length;
-            audio.mean = mean;
-            // 1 dB floor: a dead silent room must not turn the threshold into 0.
-            audio.std = Math.max(Math.sqrt(variance), 1);
-            audio.ready = true;
-            setBaselineProgress(1);
-          }
-          return;
-        }
-
-        const threshold =
-          audio.mean + WHISTLE_CONFIG.SIGMA_MULTIPLIER * audio.std;
-        const span = Math.max(audio.std * WHISTLE_CONFIG.SIGMA_MULTIPLIER, 1);
-        setLevel(Math.max(0, Math.min(1, (bandDb - audio.mean) / span)));
-
-        if (now < audio.cooldownUntil) {
-          audio.aboveSince = null;
-          return;
-        }
-
-        if (bandDb > threshold) {
-          if (audio.aboveSince === null) {
-            audio.aboveSince = now;
-          } else if (now - audio.aboveSince >= WHISTLE_CONFIG.MIN_DURATION_MS) {
-            audio.aboveSince = null;
-            audio.cooldownUntil = now + WHISTLE_CONFIG.COOLDOWN_MS;
-            audio.detections += 1;
-            setDetections(audio.detections);
-            onWhistleRef.current?.(audio.detections);
-          }
-        } else {
-          audio.aboveSince = null;
+        setBaselineProgress(result.progress);
+        // 5% steps: the meter does not need a render for every sample.
+        setLevel(Math.round(result.level * 20) / 20);
+        if (result.whistle) {
+          audio.detections += 1;
+          setDetections(audio.detections);
+          onWhistleRef.current?.(audio.detections);
         }
       };
 
